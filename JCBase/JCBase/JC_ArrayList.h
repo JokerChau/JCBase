@@ -10,16 +10,24 @@ struct JC_ArrayList;
 typedef struct JC_ArrayList JC_ArrayList;
 typedef JC_ArrayList* jc_ArrayList;
 
-wheels jc_ArrayList jcal_inner_new(size_t sizeType, unsigned int flags);
+wheels jc_ArrayList jcal_inner_new(size_t sizeType, unsigned int flags, jcal_cloneFn clone, jcal_deleteFn del);
 
 // recommended to use the macro jcal_newOf(type) to create an ArrayList instance, which is equivalent to calling jcal_inner_new(sizeof(type))
-#define jcal_newOf(type) jcal_inner_new(sizeof(type), 0)
+#define jcal_newOf(type) jcal_inner_new(sizeof(type), 0, NULL, NULL)
 
-#define jcal_newOfWithFlags(type, flags) jcal_inner_new(sizeof(type), flags)
+#define jcal_newOfWithFlags(type, flags) jcal_inner_new(sizeof(type), flags, NULL, NULL)
+
+#define jcal_newOfAutoShrink(type) jcal_inner_new(sizeof(type), JC_AL_FLAG_AUTO_SHRINK, NULL, NULL)
+
+#define jcal_newOfOwnElement(type, cloneFn, deleteFn) jcal_inner_new(sizeof(type), JC_AL_FLAG_OWN_ELEMENT, (jcal_cloneFn)cloneFn, (jcal_deleteFn)deleteFn)
 
 wheels unsigned int jcal_getFlags(const jc_ArrayList list);
 
-wheels void jcal_setFlags(jc_ArrayList list, unsigned int flags);
+wheels int jcal_addFlags(jc_ArrayList list, unsigned int flags);
+
+wheels int jcal_clearFlags(jc_ArrayList list, unsigned int flags);
+
+wheels int jcal_setCallback(jc_ArrayList list, jcal_cloneFn cloneFn, jcal_deleteFn deleteFn);
 
 wheels void jcal_delete(jc_ArrayList list);
 
@@ -37,7 +45,8 @@ wheels int jcal_shrinkToFit(const jc_ArrayList list);
 
 wheels int jcal_reserve(jc_ArrayList list, size_t capacity);
 
-wheels int jcal_getAt(const JC_ArrayList* const list, size_t index, void* ele);
+wheels int jcal_getAt(const JC_ArrayList* const list, size_t index,
+    void* copyOut, void** addrOut);
 
 wheels int jcal_setAt(JC_ArrayList* const list, size_t index, const void* const content);
 

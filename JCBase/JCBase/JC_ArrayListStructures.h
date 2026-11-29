@@ -1,8 +1,7 @@
 #pragma once
 
 #include <stddef.h>
-
-#define JC_AL_FLAG_AUTO_SHRINK (1 << 0)
+#include "JC_ArrayListSrc.h"
 
 struct JC_ArrayList {
 	void* data;				// 数据内容
@@ -11,4 +10,6 @@ struct JC_ArrayList {
 	size_t typeSize;		// 类型大小
 	int status;				// 当前AL状态
 	unsigned int flags;		// 行为标签
+	jcal_cloneFn clone;
+	jcal_deleteFn del;
 };

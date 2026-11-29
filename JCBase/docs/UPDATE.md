@@ -122,3 +122,16 @@ wheels jc_czyString jccstr_concat(jc_czyString a, jc_czyString b);
 ### 更新内容
 > 删除了HTU示例<br>
 添加了char* jccstr_charAt(jc_czyString str, size_t index)和char jccstr_viewAt(jc_czyString str, size_t index)两个接口
+
+## 版本26.13-α<br>
+### 更新内容
+> ArrayList 新增"拥有模式"：通过 **clone / delete** 回调管理元素内部资源；不传回调时保持原有的字节模式，行为与之前一致
+> 新增标签 `JC_AL_FLAG_OWN_ELEMENT`、接口 `jcal_setCallback`、宏 `jcal_newOfOwnElement`
+> 标签操作拆分为 `jcal_addFlags`（按位或）与 `jcal_clearFlags`（按位取反再与），取代原先只能追加的 `jcal_setFlags`
+> `jcal_getAt` 签名改为双出参 `(copyOut, addrOut)`，同时支持值语义（拷贝）与地址语义（取内部地址）；拥有模式下 copyOut 走 clone，addrOut 视为只读视图
+> `jcal_clear`、`jcal_delete`、`jcal_removeAt`、`jcal_setAt` 在拥有模式下会调用 delete 回调；`jcal_clear` 的语义改为"销毁所有元素、保留容量"
+> 新增状态码 `JC_AL__NO_CALLBACK`（未提供回调）与 `JC_AL__NOT_CALLBACK`（未开启拥有模式）
+> 修复 `jcal_setFlags` 缺少返回值、函数走到末尾未返回的未定义行为
+> 修复 `jcal_insertAt` 在 content 指向容器自身元素时，`alGrow` 的 realloc 导致源指针悬空的问题
+> 修复 `insertAt` 中间插入时 clone 失败会留下重复字节的问题，改为先 clone 到临时缓冲
+> `jcal_inner_new` 增加校验：开启拥有模式但缺少回调时置为 `JC_AL__NO_CALLBACK` 并清除标签

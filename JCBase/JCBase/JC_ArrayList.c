@@ -8,7 +8,7 @@
 // 接管 data
 static jc_ArrayList wrapAl(void* data, size_t count,
 	size_t maxCount, size_t typeSize,
-	int status, unsigned int flags) {
+	int status, unsigned int flags, jcal_cloneFn clone, jcal_deleteFn del) {
 	jc_ArrayList list = (jc_ArrayList)malloc(sizeof(JC_ArrayList));
 	if (!list)return NULL;
 	list->data = data;
@@ -17,6 +17,8 @@ static jc_ArrayList wrapAl(void* data, size_t count,
 	list->typeSize = typeSize;
 	list->status = status;
 	list->flags = flags;
+	list->clone = clone;
+	list->del = del;
 	return list;
 }
 
@@ -76,13 +78,39 @@ static int alShrink(JC_ArrayList* list) {
 	return JC_AL__SUCCESSFUL_OP;
 }
 
+static void alDestroyRange(jc_ArrayList list, size_t from, size_t to) {
+	if ((list->flags & JC_AL_FLAG_OWN_ELEMENT) == 0) return;
+	for (size_t i = from; i < to; i++) {
+		list->del((char*)list->data + i * list->typeSize);
+	}
+}
+
+// content 是否落在容器自身的存储区间里
+static int alPointsInside(const JC_ArrayList* list, const void* p) {
+	if (!list->data) return 0;
+
+	uintptr_t base = (uintptr_t)list->data;
+	uintptr_t q = (uintptr_t)p;
+	size_t    size = list->maxCount * list->typeSize;
+
+	return q >= base && q < base + size;
+}
+
 // enable
-jc_ArrayList jcal_inner_new(size_t sizeType, unsigned int flags) {
+jc_ArrayList jcal_inner_new(size_t sizeType, unsigned int flags, jcal_cloneFn clone, jcal_deleteFn del) {
 	int status = JC_AL__AVAILABLE;
 	if (!sizeType) {
 		status = JC_AL__INVALID_TYPE_SIZE;
 	}
-	return wrapAl(NULL, 0, 0, sizeType, status, flags);
+
+	if (status == JC_AL__AVAILABLE &&
+		(flags & JC_AL_FLAG_OWN_ELEMENT) &&
+		(!clone || !del)) {
+		status = JC_AL__NO_CALLBACK;
+		flags &= ~JC_AL_FLAG_OWN_ELEMENT;
+	}
+
+	return wrapAl(NULL, 0, 0, sizeType, status, flags, clone, del);
 }
 
 unsigned int jcal_getFlags(const jc_ArrayList list) {
@@ -90,14 +118,31 @@ unsigned int jcal_getFlags(const jc_ArrayList list) {
 	return list->flags;
 }
 
-void jcal_setFlags(jc_ArrayList list, unsigned int flags) {
-	if (!list) return;
-	list->flags = flags;
+int jcal_addFlags(jc_ArrayList list, unsigned int flags) {
+	if (!list) return JC_AL__NULL;
+	list->flags |= flags;
+	return JC_AL__SUCCESSFUL_OP;
+}
+
+int jcal_clearFlags(jc_ArrayList list, unsigned int flags) {
+	if (!list) return JC_AL__NULL;
+	list->flags &= ~flags;
+	return JC_AL__SUCCESSFUL_OP;
+}
+
+int jcal_setCallback(jc_ArrayList list, jcal_cloneFn cloneFn, jcal_deleteFn deleteFn) {
+	if (!list) return JC_AL__NULL;
+	if ((list->flags & JC_AL_FLAG_OWN_ELEMENT) == 0) return JC_AL__NOT_CALLBACK;
+	if (!cloneFn || !deleteFn) return JC_AL__NO_CALLBACK;
+	list->clone = cloneFn;
+	list->del = deleteFn;
+	return JC_AL__SUCCESSFUL_OP;
 }
 
 // enable
 void jcal_delete(jc_ArrayList list) {
 	if (!list)return;
+	alDestroyRange(list, 0, list->count);
 	if (list->data)free(list->data);
 	free(list);
 }
@@ -150,10 +195,11 @@ int jcal_setMaxLength(jc_ArrayList list, size_t count) {
 }
 
 // enable
-// 只清空记录，不释放内存
+// 销毁所有元素，保留容量（同 std::vector::clear）
 int jcal_clear(jc_ArrayList list) {
-	if (!list)return JC_AL__NULL;
-	if (list->status != JC_AL__AVAILABLE)return list->status;
+	if (!list) return JC_AL__NULL;
+	if (list->status != JC_AL__AVAILABLE) return list->status;
+	alDestroyRange(list, 0, list->count);
 	list->count = 0;
 	return JC_AL__SUCCESSFUL_OP;
 }
@@ -204,14 +250,34 @@ int jcal_reserve(jc_ArrayList list, size_t capacity) {
 }
 
 // enable
-int jcal_getAt(const JC_ArrayList* const list, size_t index, void* ele) {
-	if (!list)return JC_AL__NULL;
-	if (list->status != JC_AL__AVAILABLE)return list->status;
-	if (!ele)return JC_AL__NULL_RECEIVER;
-	if (index >= list->count)return JC_AL__INDEX_OUT_OF_BOUNDS;
+// 取元素。
+//   copyOut != NULL：写一份副本（OWN 模式走 clone，调用方拥有；否则走 memcpy）
+//   addrOut != NULL：写入元素在容器内的地址
+//   两个都为 NULL 返回 JC_AL__NULL_RECEIVER
+int jcal_getAt(const JC_ArrayList* const list, size_t index,
+	void* copyOut, void** addrOut) {
+	if (!list) return JC_AL__NULL;
+	if (list->status != JC_AL__AVAILABLE) return list->status;
+	if (!copyOut && !addrOut) return JC_AL__NULL_RECEIVER;
+	if (index >= list->count) return JC_AL__INDEX_OUT_OF_BOUNDS;
 
-	char* tempData = (char*)list->data + index * list->typeSize;
-	memcpy(ele, tempData, list->typeSize);
+	char* slot = (char*)list->data + index * list->typeSize;
+
+	/* 先做副本：失败就直接返回，此时两个出参都没被写过 */
+	if (copyOut) {
+		if (list->flags & JC_AL_FLAG_OWN_ELEMENT) {
+			int st = list->clone(copyOut, slot);
+			if (st != JC_AL__SUCCESSFUL_OP) return st;
+		}
+		else {
+			memcpy(copyOut, slot, list->typeSize);
+		}
+	}
+
+	/* 副本成功之后才写地址 */
+	if (addrOut) {
+		*addrOut = slot;
+	}
 
 	return JC_AL__SUCCESSFUL_OP;
 }
@@ -222,7 +288,22 @@ int jcal_setAt(JC_ArrayList* const list, size_t index, const void* const content
 	if (!content)return JC_AL__NULL_CONTENT;
 	if (index >= list->count)return JC_AL__INDEX_OUT_OF_BOUNDS;
 
-	memcpy((char*)list->data + index * list->typeSize, content, list->typeSize);
+	char* slot = (char*)list->data + index * list->typeSize;
+
+	if (list->flags & JC_AL_FLAG_OWN_ELEMENT) {
+		char* tmp = malloc(list->typeSize);
+		if (!tmp) return JC_AL__REALLOCATION_FAILED;
+
+		int st = list->clone(tmp, content);
+		if (st != JC_AL__SUCCESSFUL_OP) { free(tmp); return st; }
+
+		list->del(slot);                            // clone 成功后才销毁旧的
+		memcpy(slot, tmp, list->typeSize);
+		free(tmp);
+	}
+	else {
+		memcpy(slot, content, list->typeSize);
+	}
 
 	return JC_AL__SUCCESSFUL_OP;
 }
@@ -238,27 +319,80 @@ int jcal_pushFront(JC_ArrayList* const list, const void* const content) {
 }
 
 int jcal_insertAt(JC_ArrayList* const list, const void* const content, size_t index) {
-	if (!list)return JC_AL__NULL;
-	if (list->status != JC_AL__AVAILABLE)return list->status;
-	if (!content)return JC_AL__NULL_CONTENT;
-	if (index > list->count)return JC_AL__INDEX_OUT_OF_BOUNDS;
+	if (!list) return JC_AL__NULL;
+	if (list->status != JC_AL__AVAILABLE) return list->status;
+	if (!content) return JC_AL__NULL_CONTENT;
+	if (index > list->count) return JC_AL__INDEX_OUT_OF_BOUNDS;
 
-	int tempStatus = alGrow(list);
-	if (tempStatus != JC_AL__SUCCESSFUL_OP)return tempStatus;
+	int st = JC_AL__SUCCESSFUL_OP;
+	void* selfCopy = NULL;
+	void* tmp = NULL;
+	const void* src = content;
+	char* base;
 
+	if (alPointsInside(list, content)) {
+		selfCopy = malloc(list->typeSize);
+		if (!selfCopy) return JC_AL__REALLOCATION_FAILED;
+
+		memcpy(selfCopy, content, list->typeSize);
+		src = selfCopy;
+	}
+
+	// 扩容
+	st = alGrow(list);
+	if (st != JC_AL__SUCCESSFUL_OP) goto done;
+
+	base = (char*)list->data;
+
+	// 尾部插入
 	if (index == list->count) {
-		char* dest = (char*)list->data + list->count * list->typeSize;
-		memcpy(dest, content, list->typeSize);
+		char* dest = base + list->count * list->typeSize;
+
+		if (list->flags & JC_AL_FLAG_OWN_ELEMENT) {
+			st = list->clone(dest, src);
+			if (st != JC_AL__SUCCESSFUL_OP) goto done;
+		}
+		else {
+			memcpy(dest, src, list->typeSize);
+		}
+
+		list->count++;
+		goto done;
 	}
-	else {
-		char* dest = (char*)list->data + list->typeSize * (index + 1);
-		char* src = (char*)list->data + list->typeSize * index;
-		size_t n = (list->count - index) * list->typeSize;
-		memmove(dest, src, n);
-		memcpy((char*)list->data + list->typeSize * index, content, list->typeSize);
+
+	// 中间/头部，无回调
+	if ((list->flags & JC_AL_FLAG_OWN_ELEMENT) == 0) {
+		char* dest = base + list->typeSize * (index + 1);
+		char* from = base + list->typeSize * index;
+
+		memmove(dest, from, (list->count - index) * list->typeSize);
+		memcpy(from, src, list->typeSize);
+
+		list->count++;
+		goto done;
 	}
+
+	// 中间/头部，有回调：先 clone 到临时缓冲
+	tmp = malloc(list->typeSize);
+	if (!tmp) { st = JC_AL__REALLOCATION_FAILED; goto done; }
+
+	st = list->clone(tmp, src);
+	if (st != JC_AL__SUCCESSFUL_OP) goto done;
+
+	{
+		char* dest = base + list->typeSize * (index + 1);
+		char* from = base + list->typeSize * index;
+
+		memmove(dest, from, (list->count - index) * list->typeSize);
+		memcpy(from, tmp, list->typeSize);
+	}
+
 	list->count++;
-	return JC_AL__SUCCESSFUL_OP;
+
+done:
+	free(tmp);
+	free(selfCopy);
+	return st;
 }
 
 int jcal_popBack(JC_ArrayList* const list) {
@@ -281,11 +415,11 @@ int jcal_removeAt(JC_ArrayList* const list, size_t index) {
 	if (!list->count)return JC_AL__ALREADY_EMPTY;
 	if (index >= list->count)return JC_AL__INDEX_OUT_OF_BOUNDS;
 
+	char* victim = (char*)list->data + list->typeSize * index;
+	alDestroyRange(list, index, index + 1);        // ← 先销毁
 	if (index < list->count - 1) {
-		char* dest = (char*)list->data + list->typeSize * index;
-		char* src = (char*)list->data + list->typeSize * (index + 1);
-		size_t n = (list->count - index - 1) * list->typeSize;
-		memmove(dest, src, n);
+		memmove(victim, victim + list->typeSize,
+			(list->count - index - 1) * list->typeSize);
 	}
 	list->count--;
 
@@ -301,6 +435,8 @@ const char* jcal_statusToCharArray(int status) {
 	case JC_AL__AVAILABLE:              return "available ArrayList";
 	case JC_AL__INVALID_TYPE_SIZE:      return "invalid type size";
 	case JC_AL__ALREADY_EMPTY:          return "ArrayList already empty";
+	case JC_AL__NO_CALLBACK:			return "ArrayList has no callback";
+	case JC_AL__NOT_CALLBACK:			return "callback function is unused";
 
 		// 操作状态
 	case JC_AL__SUCCESSFUL_OP:          return "successful operation";
