@@ -27,7 +27,7 @@ unsigned int MASK = AUTO_SHRINK | OWN_ELEMENT; // 0000 0011
 static jc_LinkedListNode generateNode(const void* const content, jc_LinkedList owner) {
 	jc_LinkedListNode node = (jc_LinkedListNode)malloc(sizeof(JC_LinkedListNode));
 	if (!node)return node;
-	node->data = content;
+	node->data = (void*)content;
 	node->next = node;
 	node->prior = node;
 	node->owner = owner;
@@ -48,7 +48,7 @@ static jc_LinkedListNode generateCopyNode(jc_LinkedList list, const void* const 
 	node->owner = list;
 
 	if (!content) {
-		node->data = content;
+		node->data = (void*)content;
 		*status = JC_LL__SUCCESSFUL_OP;
 		return node;
 	}
@@ -108,6 +108,7 @@ static jc_LinkedListNode toIndexNode(jc_LinkedList list, size_t index) {
 static void getDownNode(jc_LinkedListNode node) {
 	node->prior->next = node->next;
 	node->next->prior = node->prior;
+	node->owner = NULL;
 }
 
 // 删除所给结点，会释放该结点
@@ -204,6 +205,9 @@ unsigned int jcll_getFlags(const jc_LinkedList list) {
 
 int jcll_addFlags(jc_LinkedList list, unsigned int flags) {
 	if (!list) return JC_LL__NULL;
+	if (list->status != JC_LL__AVAILABLE) return list->status;
+	if ((flags & JC_LL_FLAG_OWN_ELEMENT) != 0 && (!list->clone || !list->del))
+		return JC_LL__NO_CALLBACK;
 	list->flags |= flags;
 	return JC_LL__SUCCESSFUL_OP;
 }
@@ -229,11 +233,8 @@ void jcll_delete(jc_LinkedList list) {
 		jc_LinkedListNode p = list->header->next;
 		while (p != list->header) {
 			jc_LinkedListNode q = p->next;
-			while (p != list->header) {
-				jc_LinkedListNode q = p->next;
-				deleteNode(list, p);
-				p = q;
-			}
+			deleteNode(list, p);
+			p = q;
 		}
 		free(list->header);
 	}
@@ -273,13 +274,18 @@ const char* jcll_statusToCharArray(int status) {
 	case JC_LL__NULL_NODE:					return "null node at index";
 	case JC_LL__ALREADY_EMPTY:				return "empty list";
 	case JC_LL__NOT_CALLBACK:				return "callback function is unused";
-	case JC_LL__NO_CALLBACK:				return "ArrayList has no callback";
+	case JC_LL__NO_CALLBACK:				return "LinkedList has no callback";
 
 	case JC_LL__SUCCESSFUL_OP:              return "successful operation";
 	case JC_LL__ALLOCATION_FAILED:          return "memory allocation failed";
 
 	case JC_LL__INDEX_OUT_OF_BOUNDS:        return "index is out of bounds";
 	case JC_LL__NULL_RECEIVER:				return "null receiver";
+
+	case JC_LL__NULL_OWNER_LIST:			return "there's no owner list";
+	case JC_LL__NODE_ON_LIST:				return "node is still on list";
+	case JC_LL__HAS_OWNER:					return "node has already got owner list";
+	case JC_LL__IS_HEADER:					return "node is header node";
 
 	default:                                return "Unknown status";
 	}
@@ -292,13 +298,14 @@ int jcll_getAt(const JC_LinkedList* const list, size_t index,
 	if (!copyOut && !addrOut) return JC_LL__NULL_RECEIVER;
 	if (index >= list->count) return JC_LL__INDEX_OUT_OF_BOUNDS;
 
-	jc_LinkedListNode p = list->header;
-	for (size_t i = 0; i < index; i++) p = p->next;
-
+	jc_LinkedListNode p = toIndexNode((jc_LinkedList)list, index);
 	char* slot = (char*)p->data;
 
 	if (copyOut) {
-		if ((list->flags & JC_LL_FLAG_OWN_ELEMENT) != 0) {
+		if (!slot) {
+			memset(copyOut, 0, list->typeSize);
+		}
+		else if ((list->flags & JC_LL_FLAG_OWN_ELEMENT) != 0) {
 			char* tmp = (char*)malloc(list->typeSize);
 			if (!tmp) return JC_LL__ALLOCATION_FAILED;
 
@@ -333,7 +340,7 @@ int jcll_setAt(jc_LinkedList list, size_t index, const void* const content) {
 	if (index >= list->count)return JC_LL__INDEX_OUT_OF_BOUNDS;
 
 	jc_LinkedListNode temp = toIndexNode(list, index);
-	
+
 	// content 为 NULL：清空该结点内容（链表允许 NULL 内容）
 	if (!content) {
 		if (temp->data) {
@@ -386,7 +393,7 @@ int jcll_pushBack(jc_LinkedList list, const void* const content) {
 int jcll_pushFront(jc_LinkedList list, const void* const content) {
 	JC_LinkedListStatus ts = jcll_getStatus(list);
 	if (ts != JC_LL__AVAILABLE)return ts;
-	
+
 	return insertCore(list, content, 0);
 }
 
@@ -415,14 +422,168 @@ int jcll_popFront(jc_LinkedList list) {
 	return removeCore(list, 0);
 }
 
-jc_LinkedListNode jcll_firstNodeWithStatus(jc_LinkedList list, int* status) {
-	if (!list) {
-		if (status != NULL) *status = JC_LL__NULL;
-		return NULL;
-	}
-	if (!list->header) if (status != NULL) *status = JC_LL__NULL_HEADER;
-	if (!list->header->next) if (status != NULL) *status = JC_LL__NULL_NODE;
+jc_LinkedListNode jcll_firstNode(jc_LinkedList list, int* status) {
+	if (!list) { if (status) *status = JC_LL__NULL; return NULL; }
+	if (!list->header) { if (status) *status = JC_LL__NULL_HEADER; return NULL; }
+	if (!list->count) { if (status) *status = JC_LL__ALREADY_EMPTY; return NULL; }
+
+	if (status) *status = JC_LL__SUCCESSFUL_OP;
 	return list->header->next;
+}
+
+jc_LinkedListNode jcll_lastNode(jc_LinkedList list, int* status) {
+	if (!list) { if (status) *status = JC_LL__NULL; return NULL; }
+	if (!list->header) { if (status) *status = JC_LL__NULL_HEADER; return NULL; }
+	if (!list->count) { if (status) *status = JC_LL__ALREADY_EMPTY; return NULL; }
+
+	if (status) *status = JC_LL__SUCCESSFUL_OP;
+	return list->header->prior;
+}
+
+jc_LinkedListNode jcll_next(jc_LinkedListNode node, int* status) {
+	if (!node) { if (status) *status = JC_LL__NULL_NODE; return NULL; }
+	if (!node->owner) { if (status) *status = JC_LL__NULL_OWNER_LIST; return NULL; }
+
+	jc_LinkedListNode nxt = node->next;
+	if (nxt == node->owner->header) nxt = node->owner->header->next;
+	if (status) *status = JC_LL__SUCCESSFUL_OP;
+	return nxt;
+}
+
+jc_LinkedListNode jcll_prev(jc_LinkedListNode node, int* status) {
+	if (!node) { if (status) *status = JC_LL__NULL_NODE; return NULL; }
+	if (!node->owner) { if (status) *status = JC_LL__NULL_OWNER_LIST; return NULL; }
+
+	jc_LinkedListNode prior = node->prior;
+	if (prior == node->owner->header) prior = node->owner->header->prior;
+	if (status) *status = JC_LL__SUCCESSFUL_OP;
+	return prior;
+}
+
+int jcll_getFrom(jc_LinkedListNode node, void* copyOut, void** addrOut) {
+	if (!node) return JC_LL__NULL_NODE;
+	if (!node->owner) return JC_LL__NULL_OWNER_LIST;
+	if (node == node->owner->header) return JC_LL__IS_HEADER;
+	if (!copyOut && !addrOut) return JC_LL__NULL_RECEIVER;
+
+	jc_LinkedList list = node->owner;
+	char* slot = (char*)node->data;
+
+	if (copyOut) {
+		if (!slot) {
+			memset(copyOut, 0, list->typeSize);
+		}
+		else if ((list->flags & JC_LL_FLAG_OWN_ELEMENT) != 0) {
+			char* tmp = (char*)malloc(list->typeSize);
+			if (!tmp) return JC_LL__ALLOCATION_FAILED;
+
+			memcpy(tmp, slot, list->typeSize);
+			int rc = list->clone(tmp);
+			if (rc != 0) {
+				free(tmp);
+				return rc;
+			}
+			memcpy(copyOut, tmp, list->typeSize);
+			free(tmp);
+		}
+		else {
+			memcpy(copyOut, slot, list->typeSize);
+		}
+	}
+
+	if (addrOut) {
+		*addrOut = slot;
+	}
+
+	return JC_LL__SUCCESSFUL_OP;
+}
+
+int jcll_setFor(jc_LinkedListNode node, const void* const content) {
+	if (!node) return JC_LL__NULL_NODE;
+	if (!node->owner) return JC_LL__NULL_OWNER_LIST;
+	if (node == node->owner->header) return JC_LL__IS_HEADER;
+
+	jc_LinkedList list = node->owner;
+
+	if (!content) {
+		if (node->data) {
+			if ((list->flags & JC_LL_FLAG_OWN_ELEMENT) != 0) list->del(node->data);
+			free(node->data);
+			node->data = NULL;
+		}
+		return JC_LL__SUCCESSFUL_OP;
+	}
+
+	void* ctnt = malloc(list->typeSize);
+	if (!ctnt) return JC_LL__ALLOCATION_FAILED;
+
+	memcpy(ctnt, content, list->typeSize);
+
+	if ((list->flags & JC_LL_FLAG_OWN_ELEMENT) != 0) {
+		int rc = list->clone(ctnt);
+		if (rc != 0) {
+			free(ctnt);
+			return rc;
+		}
+	}
+
+	if (node->data) {
+		if ((list->flags & JC_LL_FLAG_OWN_ELEMENT) != 0) list->del(node->data);
+		free(node->data);
+	}
+	node->data = ctnt;
+
+	return JC_LL__SUCCESSFUL_OP;
+}
+
+// 当结点仍然在链表上时使用
+int jcll_removeOf(jc_LinkedListNode node) {
+	if (!node) return JC_LL__NULL_NODE;
+	if (!node->owner) return JC_LL__NULL_OWNER_LIST;
+	if (node == node->owner->header) return JC_LL__IS_HEADER;
+
+	jc_LinkedList list = node->owner;
+	deleteNode(list, node);
+	list->count--;
+	return JC_LL__SUCCESSFUL_OP;
+}
+
+// 当结点不在链表上时用
+int jcll_deleteNode(jc_LinkedListNode node, jcll_deleteFn delFn) {
+	if (!node) return JC_LL__NULL_NODE;
+	if (node->owner) return JC_LL__NODE_ON_LIST;
+	if (delFn && node->data) delFn(node->data);
+	free(node->data);
+	free(node);
+	return JC_LL__SUCCESSFUL_OP;
+}
+
+int jcll_takeChargeOf(jc_LinkedListNode node) {
+	if (!node) return JC_LL__NULL_NODE;
+	if (!node->owner) return JC_LL__SUCCESSFUL_OP;
+	if (node == node->owner->header) return JC_LL__IS_HEADER;
+
+	jc_LinkedList list = node->owner;
+	getDownNode(node);
+	list->count--;
+	return JC_LL__SUCCESSFUL_OP;
+}
+
+int jcll_giveChargeTo(jc_LinkedList list, jc_LinkedListNode node, size_t index) {
+	if (!list) return JC_LL__NULL;
+	if (!node) return JC_LL__NULL_NODE;
+	if (list->status != JC_LL__AVAILABLE) return list->status;
+	if (node->owner) {
+		if (node->owner == list) return JC_LL__SUCCESSFUL_OP;
+		else return JC_LL__NODE_ON_LIST;
+	}
+	if (index > list->count) return JC_LL__INDEX_OUT_OF_BOUNDS;
+
+	node->owner = list;
+	jc_LinkedListNode tempNode = toIndexNode(list, index);
+	pushBefore(node, tempNode);
+	list->count++;
+	return JC_LL__SUCCESSFUL_OP;
 }
 
 /*
@@ -692,7 +853,7 @@ int llClearInRange(linkedList list, size_t start, size_t end) {
 	}
 	w->next = p;
 	p->prior = w;
-	
+
 	list->count -= end - start;
 	return LL_SUCCESSFULOP;
 }

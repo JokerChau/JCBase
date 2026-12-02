@@ -15,6 +15,11 @@ typedef enum JC_LinkedListStatus {
 
 	JC_LL__INDEX_OUT_OF_BOUNDS,     // 传入的索引越界
 	JC_LL__NULL_RECEIVER,			// 接收器为NULL
+
+	JC_LL__NULL_OWNER_LIST,			// 宿主链不存在
+	JC_LL__NODE_ON_LIST,			// 结点还在列表中
+	JC_LL__HAS_OWNER,				// 结点已有宿主链
+	JC_LL__IS_HEADER,				// 结点为头结点
 } JC_LinkedListStatus;
 
 #define JC_LL_FLAG_OWN_ELEMENT (1 << 0)

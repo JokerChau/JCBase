@@ -120,6 +120,9 @@ unsigned int jcal_getFlags(const jc_ArrayList list) {
 
 int jcal_addFlags(jc_ArrayList list, unsigned int flags) {
 	if (!list) return JC_AL__NULL;
+	if (list->status != JC_AL__AVAILABLE) return list->status;
+	if ((flags & JC_AL_FLAG_OWN_ELEMENT) != 0 && (!list->clone || !list->del))
+		return JC_AL__NO_CALLBACK;
 	list->flags |= flags;
 	return JC_AL__SUCCESSFUL_OP;
 }
@@ -301,7 +304,7 @@ int jcal_setAt(JC_ArrayList* const list, size_t index, const void* const content
 
 	if (list->flags & JC_AL_FLAG_OWN_ELEMENT) {
 		char* tmp = malloc(list->typeSize);
-		if (!tmp) return JC_AL__REALLOCATION_FAILED;
+		if (!tmp) return JC_AL__ALLOCATION_FAILED;
 
 		memcpy(tmp, content, list->typeSize);           /* 1. 浅拷贝到临时块 */
 		int rc = list->clone(tmp);                      /* 2. 原地深化 */
@@ -345,7 +348,7 @@ int jcal_insertAt(JC_ArrayList* const list, const void* const content, size_t in
 
 	if (alPointsInside(list, content)) {
 		selfCopy = malloc(list->typeSize);
-		if (!selfCopy) return JC_AL__REALLOCATION_FAILED;
+		if (!selfCopy) return JC_AL__ALLOCATION_FAILED;
 
 		memcpy(selfCopy, content, list->typeSize);
 		src = selfCopy;
@@ -361,14 +364,14 @@ int jcal_insertAt(JC_ArrayList* const list, const void* const content, size_t in
 	if (index == list->count) {
 		char* dest = base + list->count * list->typeSize;
 
-		memcpy(dest, src, list->typeSize);              /* 1. 先浅拷贝进槽 */
+		memcpy(dest, src, list->typeSize);
 
 		if (list->flags & JC_AL_FLAG_OWN_ELEMENT) {
-			int rc = list->clone(dest);                 /* 2. 再原地深化 */
+			int rc = list->clone(dest);
 			if (rc != 0) {
-				memset(dest, 0, list->typeSize);        /*    槽作废，不留半成品指针 */
+				memset(dest, 0, list->typeSize);
 				st = rc;
-				goto done;                              /* 3. 原样透传 */
+				goto done;
 			}
 		}
 
@@ -390,7 +393,7 @@ int jcal_insertAt(JC_ArrayList* const list, const void* const content, size_t in
 
 	// 中间/头部，有回调：先 clone 到临时缓冲
 	tmp = malloc(list->typeSize);
-	if (!tmp) { st = JC_AL__REALLOCATION_FAILED; goto done; }
+	if (!tmp) { st = JC_AL__ALLOCATION_FAILED; goto done; }
 
 	memcpy(tmp, src, list->typeSize);
 	{

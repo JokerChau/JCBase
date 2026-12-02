@@ -140,3 +140,8 @@ wheels jc_czyString jccstr_concat(jc_czyString a, jc_czyString b);
 ### 更新内容
 > ArrayList 重新调整了“拥有模式”（即容器通过回调自行持有的元素为深拷贝结果，深拷贝行为由调用方传入的回调决定
 > LinkedList 新增“拥有模式”，通过标签 `JC_LL_FLAG_OWN_ELEMENT` 开启
+
+## 版本26.15-α<br>
+### 更新内容
+> LinkedList 新增结点访问与操作接口
+> 修复若干 ArrayList 和 LinkedList 的 BUG

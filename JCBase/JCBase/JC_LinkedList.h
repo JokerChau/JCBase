@@ -52,9 +52,25 @@ wheels int jcll_popBack(jc_LinkedList list);
 
 wheels int jcll_popFront(jc_LinkedList list);
 
-wheels jc_LinkedListNode jcll_firstNodeWithStatus(jc_LinkedList list, int* status);
+wheels jc_LinkedListNode jcll_firstNode(jc_LinkedList list, int* status);
 
-#define jcll_firstNode(list) jcll_firstNodeWithStatus(list, NULL)
+wheels jc_LinkedListNode jcll_lastNode(jc_LinkedList list, int* status);
+
+wheels jc_LinkedListNode jcll_next(jc_LinkedListNode node, int* status);
+
+wheels jc_LinkedListNode jcll_prev(jc_LinkedListNode node, int* status);
+
+wheels int jcll_getFrom(jc_LinkedListNode node, void* copyOut, void** addrOut);
+
+wheels int jcll_setFor(jc_LinkedListNode node, const void* const content);
+
+wheels int jcll_removeOf(jc_LinkedListNode node);
+
+wheels int jcll_deleteNode(jc_LinkedListNode node, jcll_deleteFn delFn);
+
+wheels int jcll_takeChargeOf(jc_LinkedListNode node);
+
+wheels int jcll_giveChargeTo(jc_LinkedList list, jc_LinkedListNode node, size_t index);
 
 /*
 wheels int llGetFrontNode(const linkedList list, linkedListNode* out);
