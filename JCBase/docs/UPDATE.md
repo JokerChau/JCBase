@@ -135,3 +135,8 @@ wheels jc_czyString jccstr_concat(jc_czyString a, jc_czyString b);
 > 修复 `jcal_insertAt` 在 content 指向容器自身元素时，`alGrow` 的 realloc 导致源指针悬空的问题
 > 修复 `insertAt` 中间插入时 clone 失败会留下重复字节的问题，改为先 clone 到临时缓冲
 > `jcal_inner_new` 增加校验：开启拥有模式但缺少回调时置为 `JC_AL__NO_CALLBACK` 并清除标签
+
+## 版本26.14-α<br>
+### 更新内容
+> ArrayList 重新调整了“拥有模式”（即容器通过回调自行持有的元素为深拷贝结果，深拷贝行为由调用方传入的回调决定
+> LinkedList 新增“拥有模式”，通过标签 `JC_LL_FLAG_OWN_ELEMENT` 开启

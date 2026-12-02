@@ -14,6 +14,7 @@ typedef enum JC_ArrayListStatus {
 	JC_AL__SUCCESSFUL_OP,					// 操作成功
 	JC_AL__REALLOCATION_FAILED,				// 重分配内存失败
 	JC_AL__REALLOC_SIZE_MAX,				// 已经到达理论最大容量，无法再涨
+	JC_AL__ALLOCATION_FAILED,				// 内存分配失败
 	// 参数状态
 	JC_AL__CAPACITY_LESS_THAN_MIN,			// 新的最大容量小于当前元素数量
 	JC_AL__COUNT_TOO_LARGE,					// 新的最大容量*类型大小
@@ -25,5 +26,5 @@ typedef enum JC_ArrayListStatus {
 #define JC_AL_FLAG_AUTO_SHRINK (1 << 0)
 #define JC_AL_FLAG_OWN_ELEMENT (1 << 1)
 
-typedef int (*jcal_cloneFn)(void* dst, const void* src);
+typedef int (*jcal_cloneFn)(void* elem);
 typedef void (*jcal_deleteFn)(void* elem);

@@ -10,8 +10,13 @@
 
 cmake_minimum_required(VERSION 3.16)
 
+# 正式版：
+# x.xx.xxx.xxxx
+# 测试版：
+# 0.year.number.α/β（0/1）
+
 project(JCBase
-    VERSION 2.0.0
+    VERSION 0.26.14.0
     DESCRIPTION "轻量级 C 基础库：String / MutableString / ArrayList / LinkedList / IO / crazyString"
     LANGUAGES C)
 

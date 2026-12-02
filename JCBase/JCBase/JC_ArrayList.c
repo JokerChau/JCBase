@@ -266,8 +266,17 @@ int jcal_getAt(const JC_ArrayList* const list, size_t index,
 	/* 先做副本：失败就直接返回，此时两个出参都没被写过 */
 	if (copyOut) {
 		if (list->flags & JC_AL_FLAG_OWN_ELEMENT) {
-			int st = list->clone(copyOut, slot);
-			if (st != JC_AL__SUCCESSFUL_OP) return st;
+			char* tmp = (char*)malloc(list->typeSize);
+			if (!tmp) return JC_AL__ALLOCATION_FAILED;
+
+			memcpy(tmp, slot, list->typeSize);          /* 1. 浅拷贝 */
+			int rc = list->clone(tmp);                  /* 2. 原地深化 */
+			if (rc != 0) {
+				free(tmp);                              /* 契约：clone 失败已自清 */
+				return rc;                              /* 3. 原样透传调用方状态码 */
+			}
+			memcpy(copyOut, tmp, list->typeSize);       /* 4. 成功才交给调用方 */
+			free(tmp);
 		}
 		else {
 			memcpy(copyOut, slot, list->typeSize);
@@ -283,10 +292,10 @@ int jcal_getAt(const JC_ArrayList* const list, size_t index,
 }
 
 int jcal_setAt(JC_ArrayList* const list, size_t index, const void* const content) {
-	if (!list)return JC_AL__NULL;
-	if (list->status != JC_AL__AVAILABLE)return list->status;
-	if (!content)return JC_AL__NULL_CONTENT;
-	if (index >= list->count)return JC_AL__INDEX_OUT_OF_BOUNDS;
+	if (!list) return JC_AL__NULL;
+	if (list->status != JC_AL__AVAILABLE) return list->status;
+	if (!content) return JC_AL__NULL_CONTENT;
+	if (index >= list->count) return JC_AL__INDEX_OUT_OF_BOUNDS;
 
 	char* slot = (char*)list->data + index * list->typeSize;
 
@@ -294,10 +303,14 @@ int jcal_setAt(JC_ArrayList* const list, size_t index, const void* const content
 		char* tmp = malloc(list->typeSize);
 		if (!tmp) return JC_AL__REALLOCATION_FAILED;
 
-		int st = list->clone(tmp, content);
-		if (st != JC_AL__SUCCESSFUL_OP) { free(tmp); return st; }
+		memcpy(tmp, content, list->typeSize);           /* 1. 浅拷贝到临时块 */
+		int rc = list->clone(tmp);                      /* 2. 原地深化 */
+		if (rc != 0) {
+			free(tmp);
+			return rc;                                  /* 3. 原样透传 */
+		}
 
-		list->del(slot);                            // clone 成功后才销毁旧的
+		list->del(slot);                                /* 4. 新元素成功后才销毁旧的 */
 		memcpy(slot, tmp, list->typeSize);
 		free(tmp);
 	}
@@ -348,12 +361,15 @@ int jcal_insertAt(JC_ArrayList* const list, const void* const content, size_t in
 	if (index == list->count) {
 		char* dest = base + list->count * list->typeSize;
 
+		memcpy(dest, src, list->typeSize);              /* 1. 先浅拷贝进槽 */
+
 		if (list->flags & JC_AL_FLAG_OWN_ELEMENT) {
-			st = list->clone(dest, src);
-			if (st != JC_AL__SUCCESSFUL_OP) goto done;
-		}
-		else {
-			memcpy(dest, src, list->typeSize);
+			int rc = list->clone(dest);                 /* 2. 再原地深化 */
+			if (rc != 0) {
+				memset(dest, 0, list->typeSize);        /*    槽作废，不留半成品指针 */
+				st = rc;
+				goto done;                              /* 3. 原样透传 */
+			}
 		}
 
 		list->count++;
@@ -376,8 +392,11 @@ int jcal_insertAt(JC_ArrayList* const list, const void* const content, size_t in
 	tmp = malloc(list->typeSize);
 	if (!tmp) { st = JC_AL__REALLOCATION_FAILED; goto done; }
 
-	st = list->clone(tmp, src);
-	if (st != JC_AL__SUCCESSFUL_OP) goto done;
+	memcpy(tmp, src, list->typeSize);
+	{
+		int rc = list->clone(tmp);
+		if (rc != 0) { st = rc; goto done; }           /* 失败时数组一个字节都没动过 */
+	}
 
 	{
 		char* dest = base + list->typeSize * (index + 1);
@@ -442,6 +461,7 @@ const char* jcal_statusToCharArray(int status) {
 	case JC_AL__SUCCESSFUL_OP:          return "successful operation";
 	case JC_AL__REALLOCATION_FAILED:    return "failed to realloc";
 	case JC_AL__REALLOC_SIZE_MAX:       return "capacity reached SIZE_MAX / typeSize";
+	case JC_AL__ALLOCATION_FAILED:		return "failed to alloc";
 
 		// 参数状态
 	case JC_AL__CAPACITY_LESS_THAN_MIN: return "capacity less than current count";

@@ -9,9 +9,21 @@ typedef JC_LinkedList* jc_LinkedList;
 typedef struct JC_LinkedListNode JC_LinkedListNode;
 typedef JC_LinkedListNode* jc_LinkedListNode;
 
-wheels jc_LinkedList jcll_inner_new(size_t typeSize);
+wheels jc_LinkedList jcll_inner_new(size_t typeSize, unsigned int flags, jcll_cloneFn clone, jcll_deleteFn del);
 
-#define jcll_newOf(type) jcll_inner_new(sizeof(type))
+#define jcll_newOf(type) jcll_inner_new(sizeof(type), 0, NULL, NULL);
+
+#define jcll_newOfWithFlags(type, flags) jcll_inner_new(sizeof(type), flags, NULL, NULL);
+
+#define jcll_newOfOwnElement(type, cloneFn, deleteFn) jcll_inner_new(sizeof(type), JC_LL_FLAG_OWN_ELEMENT, (jcll_cloneFn)cloneFn, (jcll_deleteFn)deleteFn)
+
+wheels unsigned int jcll_getFlags(const jc_LinkedList list);
+
+wheels int jcll_addFlags(jc_LinkedList list, unsigned int flags);
+
+wheels int jcll_clearFlags(jc_LinkedList list, unsigned int flags);
+
+wheels int jcll_setCallback(jc_LinkedList list, jcll_cloneFn cloneFn, jcll_deleteFn deleteFn);
 
 wheels void jcll_delete(jc_LinkedList list);
 
@@ -22,6 +34,11 @@ wheels int jcll_getStatus(const JC_LinkedList* const list);
 wheels int jcll_clear(jc_LinkedList list);
 
 wheels const char* jcll_statusToCharArray(int status);
+
+wheels int jcll_getAt(const JC_LinkedList* const list, size_t index,
+    void* copyOut, void** addrOut);
+
+wheels int jcll_setAt(jc_LinkedList list, size_t index, const void* const content);
 
 wheels int jcll_insertAt(jc_LinkedList list, const void* const content, size_t index);
 
@@ -35,9 +52,9 @@ wheels int jcll_popBack(jc_LinkedList list);
 
 wheels int jcll_popFront(jc_LinkedList list);
 
-wheels int jcll_getContentAt(const JC_LinkedList* const list, size_t index, void* outContent);
+wheels jc_LinkedListNode jcll_firstNodeWithStatus(jc_LinkedList list, int* status);
 
-wheels int jcll_setContentAt(jc_LinkedList list, size_t index, const void* const content);
+#define jcll_firstNode(list) jcll_firstNodeWithStatus(list, NULL)
 
 /*
 wheels int llGetFrontNode(const linkedList list, linkedListNode* out);
