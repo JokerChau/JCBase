@@ -16,7 +16,7 @@ cmake_minimum_required(VERSION 3.16)
 # 0.year.number.α/β（0/1）
 
 project(JCBase
-    VERSION 0.26.15.0
+    VERSION 0.26.16.0
     DESCRIPTION "轻量级 C 基础库：String / MutableString / ArrayList / LinkedList / IO / crazyString"
     LANGUAGES C)
 
@@ -27,6 +27,7 @@ option(JCBASE_BUILD_SHARED "构建动态库（DLL / .so）；关闭则构建静�
 option(JCBASE_WERROR       "把警告当作错误" OFF)
 option(JCBASE_32BIT        "强制 32 位构建（仅 GCC / Clang；MSVC 用 -A Win32）" OFF)
 option(JCBASE_INSTALL      "生成 install 规则" ON)
+option(JCBASE_ASAN         "启用 AddressSanitizer（开发用，默认关闭）" ON)
 
 # ---------------------------------------------------------------------------
 # 单配置生成器：没指定构建类型时默认 Release
@@ -111,6 +112,21 @@ set(JCBASE_HEADERS
     "${JCBASE_SOURCE_DIR}/JC_IO.h"
     "${JCBASE_SOURCE_DIR}/JC_IOSrc.h"
 )
+
+# ---------------------------------------------------------------------------
+# AddressSanitizer
+# ---------------------------------------------------------------------------
+if(JCBASE_ASAN)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        add_compile_options(-fsanitize=address -g)
+        add_link_options(-fsanitize=address)
+    elseif(JCBASE_MSVC_LIKE AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        add_compile_options(/fsanitize=address /Zi)
+        add_link_options(/fsanitize=address)
+        # /RTC1 和 /fsanitize=address 冲突
+        string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    endif()
+endif()
 
 # ---------------------------------------------------------------------------
 # 目标
@@ -241,6 +257,17 @@ foreach(_cfg IN LISTS _jcbase_cfgs)
         COMPILE_PDB_OUTPUT_DIRECTORY_${_CFG} "${_bin}"
     )
 endforeach()
+
+# ---------------------------------------------------------------------------
+# 测试
+#   测试的构建规则在 test/CMakeLists.txt 里
+# ---------------------------------------------------------------------------
+option(JCBASE_BUILD_TESTS "构建测试（不需要时用 -DJCBASE_BUILD_TESTS=OFF 关闭）" ON)
+
+if(JCBASE_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(test)
+endif()
 
 # ---------------------------------------------------------------------------
 # 安装规则

@@ -4,7 +4,7 @@
 
 **设计目标**：语义清晰、安全、易用，适合作为 C 项目的底层基础组件。
 
-## 各个模块及更新日志
+## 各个模块接口和使用方法及更新日志
 
 [点击查看更新日志](UPDATE.md)<br>
 [点击查看ArrayList.md](ArrayList.md) [点击查看ArrayList_EN.md](ArrayList_EN.md)<br>
@@ -20,7 +20,7 @@
 
 **统一错误处理**
 
-- 所有函数通过返回值报告状态（成功/失败/非法参数等）
+- 大多函数通过返回值报告状态（成功/失败/非法参数等），若是返回实例，则操作状态由实例携带，需通过getStatus检查
 - 每个模块有独立的状态枚举，状态码定义在各自的 `XxxSrc.h` 里
 - 提供状态码转字符串函数，便于调试
 
@@ -32,7 +32,7 @@
 
 从 GitHub 克隆或下载本仓库。
 
-### 2. 构建动态库（Visual Studio 示例，其他构建方式可通过将 wheel_ex.h 发给懂得怎么构建的人或是你信任的 AI）
+### 2. 构建动态库（Visual Studio 示例，其他构建方式可通过将 wheel_ex.h 发给懂得怎么构建的人或是你信任的 AI，或是将 CMakeList 发给懂得怎么构建的人或是 AI）
 
 - 使用 Visual Studio 创建 C++ DLL 项目（或空项目）
 - 将所有 `.c` 和 `.h` 文件添加到项目中
@@ -61,13 +61,11 @@ if (jcal_getStatus(list) != JC_AL__AVAILABLE) {
     // 处理错误或退出
 }
 ```
-最好不要将带有指针的结构体类型传给容器，容器使用浅拷贝，如果传入了，请注意是否该释放某个资源
+泛型容器中若需要让容器完全拥有内存，需开启 JC_XX_FLAG_OWN 并在构造时或是通过 setCallback 来传入 clone 回调和 delete 回调，回调要求写在各容器 md 中
 
 ### 2. 内存管理
 
 使用 `jcxx_delete` 释放实例，库不会自动回收。
-
-对于 ArrayList / LinkedList，元素数据由库管理（逐字节拷贝），但元素本身若包含指针（如动态分配的字符串），指针指向的内容仍需调用者自行管理。
 
 `jcstr_splite` / `jcms_splite` 返回的数组和其中的 String / MutableString 对象都需要分别释放（先释放每个 String / MutableString，再释放数组本身）。
 
@@ -79,7 +77,7 @@ if (jcal_getStatus(list) != JC_AL__AVAILABLE) {
 
 ### 4. 线程安全
 
-**本库 v2.0 非线程安全**。ArrayList / String / MutableString / LinkedList 的实例状态由调用方管理。多线程环境中需调用者自行加锁。
+**本库非线程安全**。ArrayList / String / MutableString / LinkedList 的实例状态由调用方管理。多线程环境中需调用者自行加锁。
 
 ### 5. 语言标准
 

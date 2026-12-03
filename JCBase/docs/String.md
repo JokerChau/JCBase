@@ -2,22 +2,64 @@
 ## 其他语言md
 ### English
 [String.md English version](String_EN.md)
-## 接口介绍
-> jc_String jcstr_newFrom(const char* const content)
-```text
-此为库对外接口，从 C 字符串内容创建一个字符串实例
-注意：若 content 为 NULL，返回的实例状态为 JC_STR__NULL_BUFFER；若内存分配失败，也可能返回状态为 JC_STR__NULL_BUFFER 的实例；若连实例本身分配失败则返回 NULL；返回的实例需通过 jcstr_delete 释放
+## 接口使用方式
+
+### jc_String jcstr_newFrom(const char* const content)
+> 此为库对外接口，从 C 字符串内容创建一个字符串实例<br>
+**注意：若 content 为 NULL，返回的实例状态为 JC_STR__NULL_BUFFER；若内存分配失败，也可能返回状态为 JC_STR__NULL_BUFFER 的实例；若连实例本身分配失败则返回 NULL；返回的实例需通过 jcstr_delete 释放**<br>
+#### *接口行为：*<br>
+1. 当使用 **'\0'** 或 **NULL** 创建实例时，返回一个长度为 **0** 、状态为 **JC_STR__NULL_BUFFER** 的实例
+2. 当使用 **""** 或 **"\0"** 创建实例时，返回一个长度为 **0**、状态为 **JC_STR__AVAILABLE** 的实例
+3. 当使用变量或字面量创建实例时，将如实创建
+4. 当内存分配失败时，将返回 **NULL**
+```C
+#include "JC_String.h"
+#include "JC_IO.h"
+
+int main(void) {
+	jc_String a = jcstr_newFrom("Hello world");
+	int b = 0;
+	if (jcstr_getStatus(a) != JC_STR__AVAILABLE || jcio_writeLineString(stdout, a) != JC_IO__SUCCESSFUL_OP) b = 1;
+	jcstr_delete(a);
+	return b;
+}
 ```
-> void jcstr_delete(jc_String str)
-```text
-此为库对外接口，无返回值，释放传入的字符串实例及其内部缓冲区
-注意：传入 NULL 不会崩溃；但请不要传入强转为 “jc_String” 的非 jc_String 变量
+
+### void jcstr_delete(jc_String str)
+> 此为库对外接口，无返回值，释放传入的字符串实例及其内部缓冲区<br>
+**注意：传入 NULL 不会崩溃；但请不要传入强转为 “jc_String” 的非 jc_String 变量**<br>
+#### *接口行为：*<br>
+1. 接受传入一个指针并按照预设的对 **String** 的操作来释放内存
+```C
+#include "JC_String.h"
+
+int main(void) {
+	jc_String a = jcstr_newFrom("Hello world");
+	int b = 0;
+	if (jcstr_getStatus(a) != JC_STR__AVAILABLE) b = 1;
+	jcstr_delete(a);
+	return b;
+}
 ```
-> int jcstr_getStatus(const JC_String* const str)
-```text
-此为库对外接口，返回 int 类型的状态码，需要传入一个字符串实例
-注意：当 str 为 NULL 时返回 JC_STR__NULL；否则返回实例当前状态
+
+### int jcstr_getStatus(const JC_String* const str)
+> 此为库对外接口，返回 int 类型的状态码，需要传入一个字符串实例<br>
+**注意：当 str 为 NULL 时返回 JC_STR__NULL；否则返回实例当前状态**<br>
+#### *接口行为*<br>
+1. 传入实例获取实例携带的状态码
+2. 传入 NULL 会返回 JC_STR__NULL
+```C
+#include "JC_String.h"
+
+int main(void) {
+	jc_String a = jcstr_newFrom("Hello world");
+	int b = 0;
+	if (jcstr_getStatus(a) != JC_STR__AVAILABLE) b = 1;
+	jcstr_delete(a);
+	return b;
+}
 ```
+
 > size_t jcstr_getLength(const JC_String* const str)
 ```text
 此为库对外接口，返回 size_t 类型的字符串长度（不含结尾 '\0'），需要传入一个字符串实例

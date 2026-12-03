@@ -145,3 +145,8 @@ wheels jc_czyString jccstr_concat(jc_czyString a, jc_czyString b);
 ### 更新内容
 > LinkedList 新增结点访问与操作接口
 > 修复若干 ArrayList 和 LinkedList 的 BUG
+
+## 版本26.16-α<br>
+### 更新内容
+> 新增测试
+> 重新为 String 写 README
