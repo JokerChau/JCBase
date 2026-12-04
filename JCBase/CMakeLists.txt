@@ -16,7 +16,7 @@ cmake_minimum_required(VERSION 3.16)
 # 0.year.number.α/β（0/1）
 
 project(JCBase
-    VERSION 0.26.16.0
+    VERSION 0.26.17.0
     DESCRIPTION "轻量级 C 基础库：String / MutableString / ArrayList / LinkedList / IO / crazyString"
     LANGUAGES C)
 
@@ -99,18 +99,23 @@ set(JCBASE_HEADERS
     "${JCBASE_SOURCE_DIR}/wheel_ex.h"
     "${JCBASE_SOURCE_DIR}/JC_String.h"
     "${JCBASE_SOURCE_DIR}/JC_StringSrc.h"
-    "${JCBASE_SOURCE_DIR}/JC_StringStructures.h"
     "${JCBASE_SOURCE_DIR}/JC_MutableString.h"
     "${JCBASE_SOURCE_DIR}/JC_MutableStringSrc.h"
     "${JCBASE_SOURCE_DIR}/JC_ArrayList.h"
     "${JCBASE_SOURCE_DIR}/JC_ArrayListSrc.h"
-    "${JCBASE_SOURCE_DIR}/JC_ArrayListStructures.h"
     "${JCBASE_SOURCE_DIR}/JC_LinkedList.h"
     "${JCBASE_SOURCE_DIR}/JC_LinkedListSrc.h"
-    "${JCBASE_SOURCE_DIR}/JC_LinkedListStructures.h"
     "${JCBASE_SOURCE_DIR}/JC_crazyString.h"
     "${JCBASE_SOURCE_DIR}/JC_IO.h"
     "${JCBASE_SOURCE_DIR}/JC_IOSrc.h"
+    "${JCBASE_SOURCE_DIR}/JC_StringCommon.h"
+)
+
+# 对内头文件：只给 .c 用，不 install
+set(JCBASE_PRIVATE_HEADERS
+    "${JCBASE_SOURCE_DIR}/JC_StringStructures.h"
+    "${JCBASE_SOURCE_DIR}/JC_ArrayListStructures.h"
+    "${JCBASE_SOURCE_DIR}/JC_LinkedListStructures.h"
 )
 
 # ---------------------------------------------------------------------------
@@ -132,7 +137,7 @@ endif()
 # 目标
 # ---------------------------------------------------------------------------
 if(JCBASE_BUILD_SHARED)
-    add_library(jcbase SHARED ${JCBASE_SOURCES} ${JCBASE_HEADERS})
+    add_library(jcbase SHARED ${JCBASE_SOURCES} ${JCBASE_HEADERS} ${JCBASE_PRIVATE_HEADERS})
 
     # wheel_ex.h 里：定义了 JCBASE_EXPORTS 才展开成 dllexport
     target_compile_definitions(jcbase PRIVATE JCBASE_EXPORTS)
@@ -140,7 +145,7 @@ if(JCBASE_BUILD_SHARED)
     # Linux / macOS 下动态库需要 PIC
     set_target_properties(jcbase PROPERTIES POSITION_INDEPENDENT_CODE ON)
 else()
-    add_library(jcbase STATIC ${JCBASE_SOURCES} ${JCBASE_HEADERS})
+    add_library(jcbase STATIC ${JCBASE_SOURCES} ${JCBASE_HEADERS} ${JCBASE_PRIVATE_HEADERS})
 
     # 静态库的使用者必须也看到 JCBASE_STATIC，
     # 否则 wheel_ex.h 会把 wheels 展开成 dllimport，导致链接失败。

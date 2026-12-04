@@ -476,6 +476,7 @@ int jcstr_split(const JC_String* const str, char delimiter, jc_String** outArray
 
 	// 计数
 	size_t wholeCount = 0;
+	// 临时指针指向头部
 	const char* p = buf;
 	while (1) {
 		// 指向分隔符地址

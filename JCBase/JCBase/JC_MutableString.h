@@ -4,13 +4,12 @@
 #include "JC_MutableStringSrc.h"
 #include <stddef.h>
 #include <stdbool.h>
+#include "JC_StringCommon.h"
 
 typedef struct JC_MutableString JC_MutableString;
 typedef JC_MutableString* jc_MutableString;
 typedef struct JC_String JC_String;
 typedef JC_String* jc_String;
-
-typedef enum JC_SpaceMode JC_SpaceMode;
 
 wheels jc_MutableString jcms_new(void);
 

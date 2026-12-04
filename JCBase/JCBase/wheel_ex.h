@@ -1,6 +1,6 @@
 #pragma once
 
-#define VERSION "26.16-alpha"
+#define VERSION "26.17-alpha"
 // 请勿据此作为版本切换根据
 
 /* 编译/链接模式：
