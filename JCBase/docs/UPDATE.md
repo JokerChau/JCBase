@@ -132,3 +132,7 @@ wheels jc_czyString jccstr_concat(jc_czyString a, jc_czyString b);
 ### 更新内容
 > 为除 crazyString 外的模块新增测试
 > 重新为除 crazyString 外的模块写 README
+
+## 版本26.18-β<br>
+### 更新内容
+> 为 crazyString 统一设计，并新增 equals/equalsBytes 和 isEmpty、isBlank 接口

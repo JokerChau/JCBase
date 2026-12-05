@@ -2,132 +2,374 @@
 ## 其他语言md
 ### English
 [crazyString.md English version](crazyString_EN.md)
-## 接口介绍
+
+## 处理原则
+
+### 1. 两条总原则
+
+1. 对 NULL 实例、C 类型限制和硬件限制妥协：`length` 由库携带；可能影响 `length` 的库函数会保证 `length` 的准确性，唯一例外是调用方通过 `charAt`（或强转 `viewBuffer`）直接修改 buffer。
+2. 优先级：**string 语义 → buffer 语义 → 标准库实现 → 语言设计**。
+
+对应 C 文件开头的三条解释：
+
+- 解释 1：NULL 实例返回 NULL；C 类型超限时不做出更改；内存分配失败等硬件限制下不进行操作；非 API 直接操作实例内容可能造成意外结果。
+- 解释 2：string 指从头部到 `len` 的 `[0, len]` 区间及其记录的长度；buffer 指从头部到 `cap` 的 `[0, cap)` 区间及其记录的容量。
+- 解释 3：若违背上述所有解释，则依照标准库实现或语言设计实施（通常是未定义行为）。
+
+### 2. string 与 buffer
+
+- **string**：`[0, len]`，其中 `buffer[len] == '\0'`；`len` 是 C 字符串长度，不含结尾 `'\0'`。
+- **buffer**：`[0, cap)`，即整个分配区；`cap` 是字节容量，包含结尾 `'\0'`。
+- **残留区**：`(len, cap)`，不属于字符串内容，不保证有意义；`clone` 会复制它，`shrinkToFit` 会丢弃它，部分接口会写到它。
+- 正常操作按 string 语义解释；当索引落在 `(len, cap)` 时按 buffer 语义解释（只改 buffer，`len` 可能不变）；当索引或长度超出 `cap` 时，按标准库/语言规则处理。
+
+### 3. 失败处理
+
+- 返回 `jc_czyString` 的函数：`str == NULL` 时返回 `NULL`；容量不足会尝试扩容，失败时原样返回；长度或加法溢出时原样返回或返回 `NULL`（见各接口）。
+- 返回 `size_t` / `char` / `bool` 的查询函数：`str == NULL` 时分别返回 `0` / `'\0'` / `false`（`jccstr_equals`、`jccstr_equalsBytes` 的两个 NULL 例外见接口）。
+- 分配失败不会留下“改了一半”的实例；修改类接口在扩容失败或溢出时保持原实例不变。
+
+### 4. 长度不变量与例外
+
+合法实例满足：
+
+```text
+len == strlen(buffer)
+buffer[len] == '\0'
+```
+
+按设计，库内所有会修改内容的接口都应维护这个不变量。外部修改的例外是：
+
+- `jccstr_charAt` 返回可写指针，调用方若写入 `'\0'`，`len` 不会自动更新；
+- 强转 `jccstr_viewBuffer` 的返回值并写入，也会破坏不变量。
+
+另外，当前 `jccstr_setContent` 的实现尚未扫描 content 中的 `'\0'`，见其接口说明。
+
+出现上述情况后，`getLength`、`equals`、`viewBuffer` 等的行为由调用方负责；必要时用 `endAt` 等接口重新整理。
+
+### 5. 区间与长度约定
+
+- 所有 `from` / `to` 区间一律左闭右开：`[from, to)`。
+- 所有 `from` / `length` 区间：`[from, from + length)`。
+- `endAt(index)` 的 `index` 在 `index <= len` 时是终止符位置；`index > len` 时按 buffer 语义压缩 `[0, index)`。
+- `content` 参数读取 `content[0]` 到 `content[length - 1]`，不读 `content[length]`；调用方必须保证这 `length` 字节可读。
+- `cap` 是字节数，包含结尾 `'\0'`；内容最多可放 `cap - 1` 个字节。
+
+## 使用方法
+
+### 1. 创建与释放
+
+```c
+jc_czyString s = jccstr_newFrom("hello", 5);
+if (!s) return 1;
+
+jccstr_appendBytes(s, ", world", 7);
+printf("%s\n", jccstr_viewBuffer(s)); // hello, world
+
+char* copy = jccstr_toCharArray(s);
+if (copy) {
+    /* use copy */
+    free(copy);
+}
+
+jccstr_delete(s);
+```
+
+- `jccstr_new()`：空串，`cap = 1`。
+- `jccstr_newWithSize(capacity)`：空串，`cap = capacity`；`capacity == 0` 返回 NULL。
+- `jccstr_newFrom(content, length)`：从 content 拷贝 `length` 字节；若其中出现 `'\0'`，`len` 截断到第一个 `'\0'`；`cap = length + 1`。
+- 所有实例用 `jccstr_delete` 释放；传 NULL 安全。
+
+### 2. 读取
+
+- `jccstr_viewBuffer`：返回内部 buffer 的只读视图；不要修改、不要 free；实例修改、扩容或释放后指针可能失效。
+- `jccstr_toCharArray`：返回一份以 `'\0'` 结尾的拷贝；调用方 free。
+- `jccstr_getLength` / `jccstr_getCapacity`：返回 `len` / `cap`。
+- `jccstr_viewAt`：按下标读一个字节。
+
+### 3. 修改
+
+- 单字节：`changeAt`。
+- 范围覆盖：`changeFrom`。
+- 截断：`endAt`、`clear`。
+- 删除：`removeAt`、`removeInRange`。
+- 插入：`insertAt`、`insertBytes`。
+- 整体替换：`setContent`。
+- 追加：`appendBytes`、`append`。
+- 拼接成新实例：`concat`。
+
+修改类接口通常返回 `str` 本身，可链式调用。
+
+### 4. 容量
+
+- `reserve`：只增不减。
+- `shrinkToFit`：收缩到 `len + 1`，丢弃残留。
+- `reallocate`：直接设置 `cap`；`cap <= len` 时截断。
+
+### 5. 比较
+
+- `equals`：两个实例比较；两个 NULL 相等，一方 NULL 不等。
+- `equalsBytes`：实例与 `content + length` 比较；两个 NULL 相等，一方 NULL 不等。
+
+## 接口行为
+
+### 构造与析构
+
 > jc_czyString jccstr_new(void)
 ```text
-此为库对外接口，返回一个内容为空的实例，内部缓冲区为 1 字节，len 为 0，cap 为 1
-注意：分配失败返回 NULL；返回的实例 buffer 恒非 NULL，需通过 jccstr_delete 释放
+返回空实例：buffer 为 1 字节，len = 0，cap = 1，buffer[0] = '\0'。
+分配失败返回 NULL；返回的实例需通过 jccstr_delete 释放。
 ```
+
 > jc_czyString jccstr_newWithSize(size_t capacity)
 ```text
-此为库对外接口，返回一个内容为空、容量为 capacity 字节的实例（capacity 含结尾 '\0'）
-注意：capacity 为 0 返回 NULL；分配失败返回 NULL；例如 capacity 为 201 时最多可存放 200 个内容字符
+返回 cap = capacity 的空实例；capacity 包含结尾 '\0'。
+capacity == 0 返回 NULL；分配失败返回 NULL。
+buffer[0] = '\0'；[1, cap) 是未初始化残留。
 ```
+
 > jc_czyString jccstr_newFrom(const char* content, size_t length)
 ```text
-此为库对外接口，从 content 拷贝 length 字节创建一个实例，并在末尾补 '\0'，容量为 length + 1
-注意：content 为 NULL 或 length 为 SIZE_MAX 时返回 NULL；length 小于 content 实际内容长度时按截断处理，属于本接口语义；length 不得大于 strlen(content)，否则属于调用方违约；返回的实例需通过 jccstr_delete 释放
+分配 length + 1 字节，拷贝 content 的前 length 字节，buffer[length] = '\0'，cap = length + 1。
+再用 memchr(buffer, '\0', length) 找第一个 '\0'：找到则 len = 它的偏移，否则 len = length。
+因此 content 前 length 字节中若有 '\0'，字符串会在第一个 '\0' 处截断；'\0' 之后的拷贝字节是残留。
+content == NULL 或 length == SIZE_MAX 返回 NULL；content 至少要有 length 字节可读。
 ```
+
 > void jccstr_delete(jc_czyString str)
 ```text
-此为库对外接口，无返回值，释放传入的实例及其内部缓冲区
-注意：传入 NULL 不会崩溃；但请不要传入强转为 “jc_czyString” 的非 jc_czyString 变量
+释放实例和内部 buffer；传入 NULL 不崩溃。
+不要传入强转为 jc_czyString 的非实例指针。
 ```
+
+### 视图与查询
+
 > const char* jccstr_viewBuffer(jc_czyString str)
 ```text
-此为库对外接口，直接返回实例内部的 buffer 指针，用于只读查看
-注意：建议只读，不应通过该指针修改内容；该指针在实例被修改、扩容或释放后可能失效；str 为 NULL 时返回 NULL
+返回内部 buffer 的 const 视图；str == NULL 返回 NULL。
+不要通过该指针修改内容，也不要 free；实例被修改、扩容或释放后指针可能失效。
 ```
+
 > char* jccstr_toCharArray(jc_czyString str)
 ```text
-此为库对外接口，返回一份内容拷贝，以 '\0' 结尾
-注意：返回值需要调用者 free；分配失败或 str 为 NULL 时返回 NULL
+返回一份以 '\0' 结尾的拷贝，调用方负责 free；str == NULL 或分配失败返回 NULL。
+注意：当前实现按 cap + 1 字节复制，会把第一个 '\0' 之后的残留也带出去，并且多读 1 字节；调用方只应依赖前 len + 1 字节，不要依赖其余内容。
 ```
+
 > size_t jccstr_getLength(jc_czyString str)
 ```text
-此为库对外接口，返回 size_t 类型的内容长度（截至第一个 '\0'，不含结尾 '\0'）
-注意：str 为 NULL 时返回 0
+返回记录的 len（不含结尾 '\0'）；str == NULL 返回 0。
+合法实例上 len == strlen(buffer)。
 ```
+
 > size_t jccstr_getCapacity(jc_czyString str)
 ```text
-此为库对外接口，返回 size_t 类型的容量大小（字节，含结尾 '\0'）
-注意：str 为 NULL 时返回 0；容量与内容长度无关，可存放的内容字符数为 cap - 1
+返回记录的 cap（字节数，包含结尾 '\0'）；str == NULL 返回 0。
+内容最多可放 cap - 1 个字节。
 ```
+
 > char* jccstr_charAt(jc_czyString str, size_t index)
 ```text
-此为库对外接口，返回 char*，指向 buffer 中索引对应位置
+返回 buffer + index 的可写指针；str == NULL 返回 NULL。
+不检查边界，调用方负责 index < cap。
+通过它写 '\0' 不会更新 len；写残留区也不会影响字符串。
+写入后若 len 与 strlen(buffer) 不一致，由调用方负责。
 ```
+
 > char jccstr_viewAt(jc_czyString str, size_t index)
 ```text
-此为库对外接口，返回 char，并不指向 buffer 内部
+返回 buffer[index]；str == NULL 返回 '\0'。
+不检查边界，调用方负责 index < cap。
 ```
+
+### 修改
+
 > jc_czyString jccstr_changeAt(jc_czyString str, size_t index, char content)
 ```text
-此为库对外接口，返回 jc_czyString 类型，将实例中下标为 index 的字符改为 content
-注意：content 为 '\0' 时行为等同 jccstr_endAt，即在此截断且 len 变为 index；写非 '\0' 时要求 index < len，写 '\0' 时要求 index <= len；返回值为 str 本身，便于链式调用
+str == NULL 返回 NULL；写 buffer[index] = content。
+content == '\0' 且 index <= len：len 变为 index；index == len 时值不变。
+content == '\0' 且 index > len：只写 buffer，len 不变。
+content != '\0'：只改字节，len 不变；若 index >= len，可能覆盖终止符或写入残留。
+调用方负责 index < cap。
 ```
+
 > jc_czyString jccstr_changeFrom(jc_czyString str, size_t from, size_t length, const char* content)
 ```text
-此为库对外接口，返回 jc_czyString 类型，从 from 开始用 content 的前 length 字节覆盖原内容
-注意：若写入范围越过原 len，会在 from + length 处补 '\0'；容量不足时会尝试扩容，失败则原样返回；from + length + 1 溢出时原样返回；content 中的 '\0' 会按 C 语义截断字符串；要求 from <= len
+从 from 开始用 content 的前 length 字节覆盖原内容。
+- from + length + 1 溢出：原样返回。
+- 容量不足则扩容到 from + length + 1；失败原样返回。
+- content 中若有 '\0'：若 from <= len，从 buffer + from 起在 length 字节内找第一个 '\0'，len = 该 '\0' 的绝对下标（即 from + n）；若 from > len，只写 buffer，不改 len。
+- content 中若无 '\0'：若 from <= len 且 from + length > len，在 from + length 处补 '\0'，len = from + length；若 from + length <= len，len 不变；若 from > len，只写 buffer，不改 len。
+总是拷贝完整的 length 字节；'\0' 之后的内容是残留。
+content 必须非 NULL，且至少有 length 字节可读；content 不要指向 str->buffer（扩容后可能悬空）。
 ```
+
 > jc_czyString jccstr_endAt(jc_czyString str, size_t index)
 ```text
-此为库对外接口，返回 jc_czyString 类型，将下标 index 处设为 '\0' 并令 len 为 index
-注意：要求 index <= len；返回值为 str 本身
+str == NULL 返回 NULL。
+- index <= len：buffer[index] = '\0'，len = index；这是普通截断，不清理前面的 '\0'（合法实例本来就没有）。
+- index > len：按 buffer 语义压缩 [0, index)：把非 '\0' 字节依次前移，去掉其中的 '\0'；在压缩后的位置补 '\0'；len = 压缩后长度。index 之后的字节不动，作为残留。
+index > len 用于把 len 之后手动写入的数据接回字符串；要求 index < cap，否则越界。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_clear(jc_czyString str)
 ```text
-此为库对外接口，返回 jc_czyString 类型，将缓冲区首字节置 '\0' 并将 len 置 0
-注意：容量保持不变；返回值为 str 本身；需要释放多余内存请再调用 jccstr_shrinkToFit
+str == NULL 返回 NULL；buffer[0] = '\0'，len = 0，cap 不变，残留不动。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_removeAt(jc_czyString str, size_t index)
 ```text
-此为库对外接口，返回 jc_czyString 类型，删除下标 index 处的字符，后续内容左移一位，len 减一
-注意：要求 index < len；返回值为 str 本身
+str == NULL 返回 NULL。
+- index == len：直接返回 str，不删除终止符。
+- index < len：删除 index 处字符；[index + 1, len) 左移一位；len--；buffer[len] = '\0'。
+- index > len：按 buffer 语义，把 [index + 1, cap) 左移一位，len 不变；要求 index < cap，否则越界。
+正常使用是 index < len；index == len 不接受；index > len 只影响残留。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_removeInRange(jc_czyString str, size_t from, size_t to)
 ```text
-此为库对外接口，返回 jc_czyString 类型，删除左闭右开区间 [from, to) 内的字符，len 减少 to - from
-注意：要求 from <= to <= len；from 等于 to 时为空区间，内容不变；返回值为 str 本身
+str == NULL 返回 NULL；删除左闭右开区间 [from, to)。
+- from > len：按 buffer 语义；要求 from <= to <= cap；把 [to, cap) 左移到 from，len 不变，只影响残留。
+- from <= len 且 to > len：把 from 设为新结尾（buffer[from] = '\0'，len = from），等价于删除到字符串末尾；to 的具体值不再使用。
+- from <= len 且 to <= len：把 [to, len]（含终止符）左移到 from；len -= to - from。
+- from == to 时为空区间，内容不变。
+正常 string 语义要求 from <= to <= len；buffer 语义要求 from <= to <= cap。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_insertAt(jc_czyString str, size_t index, char content)
 ```text
-此为库对外接口，返回 jc_czyString 类型，在下标 index 处插入一个字符，[index, len]（含终止符）整体右移一位
-注意：要求 index <= len，index 等于 len 时等价于追加；content 为 '\0' 时行为等同 jccstr_endAt；容量不足时每次只扩容 1 字节，连续插入大量字符建议先调用 jccstr_reserve；返回值为 str 本身
+str == NULL 返回 NULL；在下标 index 处插入一个字符。
+- index > len：按 buffer 语义，直接 buffer[index] = content，不移动、不改 len；调用方负责 index < cap。
+- index <= len：容量不足则扩容到 len + 2；把 [index, len]（含终止符）右移一位；buffer[index] = content；
+  content == '\0' 时 len = index；content != '\0' 时 len++。
+index == len 是边界：content 为 '\0' 时 len 不变，非 '\0' 时 len 加一。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_insertBytes(jc_czyString str, size_t index, const char* content, size_t length)
 ```text
-此为库对外接口，返回 jc_czyString 类型，在下标 index 处插入 content 的前 length 字节，原有内容整体右移
-注意：length 为 0 时无操作；length 使得 str->len + length + 1 溢出时原样返回；容量不足时会尝试扩容，失败则原样返回；要求 index <= len，index 等于 len 时等价于追加；content 不得指向 str->buffer 内部
+str == NULL 返回 NULL；length == 0 返回 str；length > SIZE_MAX - len - 1 返回 str。
+先 memchr(content, '\0', length) 得 n（第一个 '\0' 的偏移；没有则为 length）。
+- index > len：按 buffer 语义；要求 index + length 可表示；容量不足则扩容到 index + length；直接拷贝 length 字节到 buffer + index；不移动、不改 len；content 中的 '\0' 不影响 len。
+- index <= len：容量不足则扩容到 len + length + 1；把 [index, len)（不含终止符）右移到 index + length；拷贝完整 length 字节到 index；
+  若 content 有 '\0'（n < length）：len = index + n，拷贝进来的 '\0' 成为终止符，其后的字节是残留；
+  若 content 无 '\0'：len += length，并在 len 处补 '\0'。
+content 必须非 NULL，且至少有 length 字节可读；content 不要指向 str->buffer（扩容后可能悬空）。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_setContent(jc_czyString str, const char* content, size_t length)
 ```text
-此为库对外接口，返回 jc_czyString 类型，用 content 的前 length 字节替换整个内容
-注意：容量不足时会尝试扩容，失败则原样返回；length 为 SIZE_MAX 时按 SIZE_MAX - 1 处理，扩容必然失败并原样返回；要求 content 非 NULL；返回值为 str 本身
+str == NULL 返回 NULL；length == 0 返回 str；length == SIZE_MAX 返回 str。
+容量不足（length >= cap）则扩容到 length + 1；失败原样返回。
+拷贝 length 字节到 buffer[0, length)，buffer[length] = '\0'，len = length。
+注意：当前实现不扫描 content 中的 '\0'，直接把 len 设为 length；若 content 内含 '\0'，len 会大于 strlen(buffer)，违反长度不变量。调用方应保证前 length 字节无 '\0'，或先用 memchr 截断 length。
+content 必须非 NULL，且至少有 length 字节可读。
+返回 str 本身。
 ```
+
+### 容量
+
 > jc_czyString jccstr_reserve(jc_czyString str, size_t wholeCapacity)
 ```text
-此为库对外接口，返回 jc_czyString 类型，为实例预分配空间；当 cap 小于 wholeCapacity 时扩容到至少 wholeCapacity 字节
-注意：只增不减；扩容失败时保持原容量；返回值为 str 本身
+str == NULL 返回 NULL；cap < wholeCapacity 时扩容到 wholeCapacity；否则不变。
+只增不减；扩容失败时保持原 cap；内容和残留不变。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_shrinkToFit(jc_czyString str)
 ```text
-此为库对外接口，返回 jc_czyString 类型，将容量收缩到恰好 len + 1 字节，第一个 '\0' 之后的余量全部释放
-注意：收缩失败时保持原容量；内容不变；返回值为 str 本身
+str == NULL 返回 NULL；realloc 到 len + 1；成功则丢弃 (len, cap) 的残留；失败保持原 cap。
+内容和 len 不变；返回 str 本身。
 ```
+
 > jc_czyString jccstr_reallocate(jc_czyString str, size_t capacity)
 ```text
-此为库对外接口，返回 jc_czyString 类型，将容量直接设置为 capacity 字节；若 capacity 小于等于 len，内容会被截断到 capacity - 1 个字符
-注意：缩容成功且内容放不下时会截断并补 '\0'；capacity 为 0 时依赖 realloc 的实现相关行为，由调用方自行负责；重新分配失败时容量与内容均不变；返回值为 str 本身
+str == NULL 返回 NULL；把 cap 设置为 capacity。
+- 成功且 cap == capacity 且 len >= capacity：len = capacity - 1，buffer[len] = '\0'（截断）。
+- capacity > len：内容不变，残留保留（realloc 可能移动 buffer）。
+- capacity == 0：依赖 realloc 实现，可能释放 buffer；不要使用。
+- 分配失败：cap 和内容不变。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_clone(jc_czyString str)
 ```text
-此为库对外接口，返回一份完全相同的克隆实例，容量、长度以及第一个 '\0' 之后的残留内容一并复制
-注意：str 为 NULL 或分配失败时返回 NULL；返回的实例需通过 jccstr_delete 释放；只需干净内容时可使用 jccstr_newFrom(jccstr_viewBuffer(str), jccstr_getLength(str))
+str == NULL 或分配失败返回 NULL；malloc(cap)、memcpy(cap)，复制 len、cap 和残留。
+返回的新实例需通过 jccstr_delete 释放。
 ```
+
+### 追加与拼接
+
 > jc_czyString jccstr_appendBytes(jc_czyString str, const char* content, size_t length)
 ```text
-此为库对外接口，返回 jc_czyString 类型，将 content 的前 length 字节追加到末尾，容量不足时精确扩容到所需大小
-注意：长度溢出或扩容失败时原样返回；content 中出现 '\0' 时按 C 语义截断（追加部分止于该 '\0'）；要求 content 非 NULL；返回值为 str 本身
+str == NULL 返回 NULL；length == 0 返回 str；长度溢出或扩容失败返回 str。
+容量不足则扩容到 len + length + 1。
+memchr(content, '\0', length) 得 want（第一个 '\0' 的偏移；没有则为 length）。
+拷贝完整 length 字节到 buffer + len；len += want；buffer[len] = '\0'。
+- content 无 '\0'：len = oldLen + length，末尾补 '\0'。
+- content 有 '\0'：len = oldLen + n，拷贝进来的 '\0' 成为终止符；其后的字节是残留。
+content 至少要有 length 字节可读；content 不要指向 str->buffer（扩容后可能悬空）。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_append(jc_czyString str, jc_czyString other)
 ```text
-此为库对外接口，返回 jc_czyString 类型，将 other 的内容追加到 str 末尾，other 本身不变
-注意：允许 str 与 other 为同一实例（自拼接）；other 长度为 0 时无操作；长度溢出或扩容失败时原样返回；返回值为 str 本身
+str == NULL 返回 NULL；other 必须非 NULL（当前实现未判空，传 NULL 会崩溃）；other->len == 0 返回 str。
+长度溢出或扩容失败返回 str；容量不足则扩容到 oldLen + other->len + 1。
+扩容后再取 src = (str == other) ? str->buffer : other->buffer；拷贝 other->len 字节到 buffer + oldLen；在 oldLen + addLen 处补 '\0'；从 oldLen 扫到第一个 '\0'，len = 该位置。
+正常情况下（other 的 [0, len) 无 '\0'）：len = oldLen + addLen；允许自拼接；other 不变。
+若 other 被 charAt 写坏（含内嵌 '\0'）：追加部分在第一个 '\0' 处截断，len 变小；后面的字节是残留。
+只拷贝 other 的 [0, other->len)，不复制其残留。
+返回 str 本身。
 ```
+
 > jc_czyString jccstr_concat(jc_czyString a, jc_czyString b)
 ```text
-此为库对外接口，返回一个新实例，内容为 a 后接 b，a 与 b 均不变
-注意：任一参数为 NULL、长度溢出或分配失败时返回 NULL；返回的实例需通过 jccstr_delete 释放
+a 或 b 为 NULL、长度溢出、分配失败返回 NULL。
+新实例内容为 a 后接 b；a、b 不变。
+新 cap = a->len + b->len + 1；新 len = a->len + b->len；末尾写 '\0'。
+只拷贝 a、b 的 [0, len)，不复制它们的残留；结果是干净的新串。
+依赖 a、b 的 len 准确；若其中含内嵌 '\0'（被 charAt 写坏），不会截断，结果可能 len > strlen。
+返回的实例需通过 jccstr_delete 释放。
 ```
+
+### 比较
+
+> bool jccstr_equals(jc_czyString self, jc_czyString obj)
+```text
+两个实例比较。
+- self == obj（同一地址，含两个 NULL）：返回 true。
+- 地址不同且一方为 NULL：返回 false。
+- 都非 NULL：len 不等返回 false；否则 memcmp(self->buffer, obj->buffer, len) == 0。
+按字节比较，不区分 locale；两个空串相等。
+```
+
+> bool jccstr_equalsBytes(jc_czyString self, const char* const content, size_t length)
+```text
+实例与 content 的前 length 字节比较。
+- self 和 content 都为 NULL：返回 true。
+- 只有一方为 NULL：返回 false。
+- 都非 NULL：self->len != length 返回 false；否则 memcmp(self->buffer, content, length) == 0。
+不使用地址比较；content 可以指向 self->buffer。
+content 至少要有 length 字节可读；length == 0 时，self->len == 0 即返回 true。
+```
+
+## 注意事项
+
+1. `viewBuffer` 的指针在修改、扩容或释放后失效；不要保存、不要 free。
+2. `toCharArray` 返回堆内存，必须 free；当前实现会复制 cap + 1 字节（含残留），调用方只应使用 `[0, len]`。
+3. `charAt` 不检查边界，返回可写指针；写 `'\0'` 不会更新 `len`；写残留区不影响字符串；越界是未定义行为。
+4. 所有 `content + length` 接口要求 content 至少有 `length` 字节可读；即使有提前的 `'\0'`，实现仍可能拷贝 `length` 字节以保留残留，所以不能只保证 `strlen + 1` 字节。
+5. `content` 不要指向 `str->buffer`：扩容可能 realloc，源指针会悬空；`insertBytes` 明确禁止，其他 content 接口也建议遵守。
+6. `setContent` 当前不扫描 content 的 `'\0'`，会直接把 `len` 设为 `length`；传入含 `'\0'` 的内容会破坏 `len == strlen`。
+7. `append` 当前不判 `other == NULL`，传入 NULL 会崩溃。
+8. `endAt(index > len)`、`removeAt(index > len)`、`insertAt(index > len)` 走 buffer 语义；要求索引小于 `cap`，否则是未定义行为。`removeInRange(from > len)` 要求 `from <= to <= cap`。
+9. `reallocate(0)` 依赖 realloc 实现，可能释放 buffer；不要使用。
+10. `shrinkToFit` 会丢弃 `(len, cap)` 的残留；`clone` 会保留残留。
+11. 所有区间都是左闭右开 `[from, to)` 或 `[from, from + length)`；`cap` 包含结尾 `'\0'`。
+12. 失败时修改类接口通常原样返回，不提供状态码；需要判断是否成功时，比较修改前后的长度、容量或检查 NULL。

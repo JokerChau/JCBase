@@ -14,10 +14,10 @@
 // reserve、shrinkToFit、insert、deleteRange、clear
 
 // 直接接管各种属性
-static jc_MutableString wrapString(char* buffer, int status, size_t len, size_t cap) {
+static jc_MutableString wrapString(const char* buffer, int status, size_t len, size_t cap) {
 	jc_MutableString str = (jc_MutableString)malloc(sizeof(JC_MutableString));
 	if (!str)return NULL;
-	str->buffer = buffer;
+	str->buffer = (char*)buffer;
 	str->status = status;
 	str->len = len;
 	str->cap = cap;
@@ -70,7 +70,7 @@ static int setContent(jc_MutableString ms, const char* const content, size_t con
 }
 
 // 拷贝src
-static int appendCore(jc_MutableString ms, char** src, size_t srcLen) {
+static int appendCore(jc_MutableString ms, char* const* src, size_t srcLen) {
 	if (ms->len > SIZE_MAX - srcLen - 1)return JC_MS__LENGTH_OUT_OF_BOUNDS;
 	size_t needed = ms->len + srcLen + 1;
 	// 扩容

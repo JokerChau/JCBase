@@ -25,7 +25,7 @@ static jc_String wrapString(char* buffer, int status, size_t length) {
 	return temp;
 }
 
-static jc_String pkgInStatus(char* content, size_t len, int status) {
+static jc_String pkgInStatus(const char* content, size_t len, int status) {
 	char* tempBuf = (char*)malloc(len + 1);
 	if (!tempBuf)return wrapString(tempBuf, JC_STR__NULL_BUFFER, 0);
 	memcpy(tempBuf, content, len);
@@ -36,12 +36,12 @@ static jc_String pkgInStatus(char* content, size_t len, int status) {
 }
 
 // 将内容复制后带着长度打包成string实例，len为有效长度
-static jc_String pkgString(char* content, size_t len) {
+static jc_String pkgString(const char* content, size_t len) {
 	return pkgInStatus(content, len, JC_STR__AVAILABLE);
 }
 
 // 通过两个char*和两个长度组装一个string实例
-static jc_String appendCore(char* str1, char* str2, size_t len1, size_t len2) {
+static jc_String appendCore(char* str1, const char* str2, size_t len1, size_t len2) {
 	if (len1 > SIZE_MAX - len2 - 1)return wrapString(NULL, JC_STR__LEN_OUT_OF_TYPE_MAX, 0);
 
 	char* combined = (char*)malloc(len1 + len2 + 1);
@@ -58,7 +58,7 @@ static jc_String appendCore(char* str1, char* str2, size_t len1, size_t len2) {
 }
 
 // 通过从前往后依据长度的sub
-static jc_String subLenFrontCore(char* base, size_t startIdx, size_t givenLen, size_t realLen) {
+static jc_String subLenFrontCore(const char* base, size_t startIdx, size_t givenLen, size_t realLen) {
 	if (startIdx >= realLen) {
 		char* tempBuf = (char*)malloc(1);
 		if (!tempBuf) return wrapString(tempBuf, JC_STR__NULL_BUFFER, 0);   // 分配失败才是 NULL buffer
@@ -76,7 +76,7 @@ static jc_String subLenFrontCore(char* base, size_t startIdx, size_t givenLen, s
 }
 
 // 通过从后往前依据长度的sub
-static jc_String subLenBackCore(char* base, size_t endIdx, size_t givenLen, size_t realLen) {
+static jc_String subLenBackCore(const char* base, size_t endIdx, size_t givenLen, size_t realLen) {
 	if (endIdx >= realLen) {
 		char* tempBuf = (char*)malloc(1);
 		if (!tempBuf)return wrapString(tempBuf, JC_STR__NULL_BUFFER, 0);
@@ -94,7 +94,7 @@ static jc_String subLenBackCore(char* base, size_t endIdx, size_t givenLen, size
 }
 
 // 通过左闭右开取范围的sub
-static jc_String subRangeCore(char* str, size_t start, size_t end, size_t realLen) {
+static jc_String subRangeCore(const char* str, size_t start, size_t end, size_t realLen) {
 	if (start > end) {
 		char* tempBuf = (char*)malloc(1);
 		if (!tempBuf)return wrapString(tempBuf, JC_STR__NULL_BUFFER, 0);
