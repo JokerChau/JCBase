@@ -1,0 +1,128 @@
+String：
+JC_StringStructures.h
+
+1.String：
+JC_StringSrc.h
+JC_String.h
+JC_String.c
+String.md
+String_EN.md
+StringSemantics.md
+StringSemantics_EN.md
+
+2.MutableString：
+JC_MutableStringSrc.h
+JC_MutableString.h
+JC_MutableString.c
+MutableString.md
+MutableString_EN.md
+MutableStringSemantics.md
+MutableStringSemantics_EN.md
+
+3.crazy String：
+JC_crazyString.h
+JC_crazyString.c
+crazyString.md
+crazyString_EN.md
+
+
+ArrayList：
+JC_ArrayListStructures.h
+
+1.Arraylist：
+JC_ArrayListSrc.h
+JC_ArrayList.h
+JC_ArrayList.c
+ArrayList.md
+ArrayList_EN.md
+
+
+LinkedList：
+JC_LinkedListStructures.h
+
+1.LinkedList：
+JC_LinkedListSrc.h
+JC_LinkedList.h
+JC_LinkedList.c
+LinkedList.md
+LinkedList_EN.md
+
+
+IO：
+JC_IOSrc.h
+JC_IO.h
+JC_IO.c
+
+
+Design of String:
+1. API rules of name: jcstr_<function name>/jcms_<function name>, the crazy branch should use name: jccstr_<function name>
+2. Part String:
+
+	typedef struct JC_String {
+		char* buffer;
+		int status;
+		size_t cachedLen;
+	}JC_String;
+
+	typedef JC_String* jc_String;
+ 
+3. Part MutableString:
+	
+	typedef struct JC_MutableString {
+ 		char* buffer;
+ 		int status;
+ 		size_t len;
+ 		size_t cap;
+ 	}JC_MutableString;
+ 
+	typedef JC_MutableString* jc_MutableString;
+ 
+4. Part crazy String:
+ 
+	typedef struct JC_crazyString {
+ 		char* buffer;
+ 		size_t len;
+ 		size_t cap;
+ 	}JC_crazyString;
+ 
+	typedef JC_crazyString* jc_czyString;
+
+5. Rules of naming status:
+
+		Take String as an example, the status of the String is defined as follows:
+		JC_STR__NULL = -2,					// NULL String实例
+
+       JC_StringStatus as the name of JC_String
+
+6. About file name:
+		Take String as an example, the file name is JC_String.h, the source file name is JC_String.c, and the header file for the status efinition is JC_StringSrc.h.
+
+
+Design of ArrayList:
+1. API rules of name: jcal_<function name>, the crazy branch should use name: jccal_<function name>, the callback branch should use name: jclbkal_<function name>
+ 
+2. Rules of naming status:
+	
+		Take ArrayList as an example, the status of the ArrayList is defined as follows:
+		JC_AL__NULL = -2,					// NULL AL实例
+     
+	JC_ArrayListStatus as the name of JC_ArrayList
+	
+3. About file name:
+		Take ArrayList as an example, the file name is JC_ArrayList.h, the source file name is JC_ArrayList.c, and the header file for the status definition is JC_ArrayListSrc.h.
+
+
+Design of LinkedList:
+1. API rules of name: jcll_<function name>, the crazy branch should use name: jccll_<function name>, the callback branch should use name: jcclbkll_<function name>
+ 
+2. Rules of naming status:
+	
+		Take LinkedList as an example, the status of the LinkedList is defined as follows:
+		JC_LL__NULL = -2,					// NULL LL实例
+		Take crazy LinkedList as an example, the status of the crazy LinkedList is defined as follows:
+		JC_CLL__NULL = -2,					// NULL CLL实例
+     
+	JC_LinkedListStatus as the name of JC_LinkedList
+	
+3. About file name:
+		Take LinkedList as an example, the file name is JC_LinkedList.h, the source file name is JC_LinkedList.c, and the header file for the status definition is JC_LinkedListSrc.h.
