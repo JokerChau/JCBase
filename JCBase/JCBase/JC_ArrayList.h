@@ -19,7 +19,9 @@ wheels jc_ArrayList jcal_inner_new(size_t sizeType, unsigned int flags, jcal_clo
 
 #define jcal_newOfAutoShrink(type) jcal_inner_new(sizeof(type), JC_AL_FLAG_AUTO_SHRINK, NULL, NULL)
 
-#define jcal_newOfOwnElement(type, cloneFn, deleteFn) jcal_inner_new(sizeof(type), JC_AL_FLAG_OWN_ELEMENT, (jcal_cloneFn)cloneFn, (jcal_deleteFn)deleteFn)
+// 注意：这里不做函数指针强转。回调签名写错时，编译器会直接报错，
+// 而不是让它在某个平台上“碰巧能跑”。
+#define jcal_newOfOwnElement(type, cloneFn, deleteFn) jcal_inner_new(sizeof(type), JC_AL_FLAG_OWN_ELEMENT, cloneFn, deleteFn)
 
 wheels unsigned int jcal_getFlags(const jc_ArrayList list);
 

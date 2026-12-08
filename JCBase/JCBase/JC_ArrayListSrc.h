@@ -26,5 +26,10 @@ typedef enum JC_ArrayListStatus {
 #define JC_AL_FLAG_AUTO_SHRINK (1 << 0)
 #define JC_AL_FLAG_OWN_ELEMENT (1 << 1)
 
+/* clone 只接收一个参数，且是“原地深化”语义：
+ *   容器先把源元素按字节浅拷贝到 elem 所指的缓冲区，再调用 clone；
+ *   回调需要把 elem 里的指针成员换成自己分配、自己拥有的副本。
+ * 返回值：0 成功；非 0 失败（失败时回调须自行回收已分配的内存）。
+ * 注意：回调里拿不到源元素地址，一切信息都来自 elem 里的浅拷贝。 */
 typedef int (*jcal_cloneFn)(void* elem);
 typedef void (*jcal_deleteFn)(void* elem);

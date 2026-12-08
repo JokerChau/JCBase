@@ -19,13 +19,14 @@ typedef struct {
 
 static int g_del_count = 0;
 
-static int al_str_clone(void* dst, const void* src) {
-	const AlStr* s = (const AlStr*)src;
-	AlStr* d = (AlStr*)dst;
-
-	d->text = (char*)malloc(strlen(s->text) + 1);
-	if (!d->text) return 1;
-	strcpy(d->text, s->text);
+/* 原地深化：容器调用前已经按字节浅拷贝，
+ * 此时 dst->text 指向源元素里的那块内存，这里替换成自己的副本。 */
+static int al_str_clone(void* elem) {
+	AlStr* d = (AlStr*)elem;
+	char* p = (char*)malloc(strlen(d->text) + 1);
+	if (!p) return 1;
+	strcpy(p, d->text);
+	d->text = p;
 	return 0;
 }
 
