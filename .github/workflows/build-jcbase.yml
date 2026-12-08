@@ -1,4 +1,4 @@
-# 这份文件的作用：每次 push 代码，GitHub 分别开一台 Windows 和一台 macOS 虚拟机，
+# 这份文件的作用：每次 push 代码，GitHub 分别开一台 Windows、macOS、Linux 虚拟机，
 # 进入 JCBase 目录，编译并跑测试。全绿说明代码在三个平台上都没问题。
 #
 # 只会在一种情况下需要改：以后要给别的子库也加 CI。
@@ -48,3 +48,23 @@ jobs:
 
       - name: 测试
         run: ctest --test-dir out/build/macos-arm64-release --output-on-failure
+
+  linux:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: JCBase      # ← 同上，目录名
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Linux 没有对应的 CMake 预设，直接用手写命令，用系统自带的 gcc
+      - name: 配置
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: 编译
+        run: cmake --build build -j
+
+      - name: 测试
+        run: ctest --test-dir build --output-on-failure
