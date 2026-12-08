@@ -1,0 +1,50 @@
+# 这份文件的作用：每次 push 代码，GitHub 分别开一台 Windows 和一台 macOS 虚拟机，
+# 进入 JCBase 目录，编译并跑测试。全绿说明代码在三个平台上都没问题。
+#
+# 只会在一种情况下需要改：以后要给别的子库也加 CI。
+# 那时把这份文件复制一份，把下面所有 JCBase 换成那个目录名即可。
+# 其他内容不用动。
+
+name: JCBase
+
+on: [push, pull_request]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        working-directory: JCBase      # ← 子库目录名，只有这里需要改
+
+    steps:
+      - uses: actions/checkout@v4      # 把仓库代码下载到虚拟机
+      - uses: ilammy/msvc-dev-cmd@v1   # 打开 Visual Studio 开发者环境
+
+      - name: 配置
+        run: cmake --preset msvc-x64-release -DJCBASE_ASAN=OFF
+
+      - name: 编译
+        run: cmake --build out/build/msvc-x64-release --config Release
+
+      - name: 测试
+        run: ctest --test-dir out/build/msvc-x64-release -C Release --output-on-failure
+
+  macos:
+    runs-on: macos-latest
+
+    defaults:
+      run:
+        working-directory: JCBase      # ← 同上，目录名
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置
+        run: cmake --preset macos-arm64-release
+
+      - name: 编译
+        run: cmake --build out/build/macos-arm64-release
+
+      - name: 测试
+        run: ctest --test-dir out/build/macos-arm64-release --output-on-failure
