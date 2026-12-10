@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <stddef.h>
+#include <stdint.h>
 
 // 从 fp 读一行到新分配的 buffer（不 shrink）。
 // 产出：

@@ -25,8 +25,9 @@ typedef void (*jcal_deleteFn)(void* elem);
 
 **`clone`**
 
-- 把 `src` 所指元素的内容复制到 `dst`，`dst` 由容器提供
-- 必须写满 `typeSize` 个字节
+- 容器会先把源元素按字节**浅拷贝**到 `elem` 所指的缓冲区，再调用 `clone`
+- `clone` 的职责是**原地深化**：把 `elem` 里的指针成员换成自己分配、自己拥有的副本
+- 回调里拿不到源元素地址，需要的信息都在 `elem` 的浅拷贝里
 - 返回 **0** 表示成功，其他值视为失败
 - 失败时必须自行回收已经分配的资源
 
@@ -135,8 +136,10 @@ int main(void) {
 ```C
 #include "JC_ArrayList.h"
 
-static int my_clone(void* dst, const void* src) {
-	*(int*)dst = *(const int*)src;
+/* 原地深化：elem 里已经有一份浅拷贝，这里换成自己的副本。
+ * int 没有内部指针，直接什么都不做即可。 */
+static int my_clone(void* elem) {
+	(void)elem;
 	return 0;
 }
 

@@ -19,14 +19,15 @@ ArrayList is a dynamic array built on contiguous memory: elements are stored inl
 ## Callback Contract
 
 ```c
-typedef int (*jcal_cloneFn)(void* dst, const void* src);
+typedef int (*jcal_cloneFn)(void* elem);
 typedef void (*jcal_deleteFn)(void* elem);
 ```
 
 **`clone`**
 
-- Copies the content of `src` into `dst`; `dst` is provided by the container
-- Must fill all `typeSize` bytes
+- The container first shallow-copies the source element byte-for-byte into the buffer pointed to by `elem`, then calls `clone`
+- `clone` must **deepen in place**: replace any pointer members inside `elem` with copies you allocate and own
+- The callback never receives the source address; everything it needs is in the shallow copy stored in `elem`
 - Returns **0** on success; any other value is a failure
 - On failure it must release whatever it has already allocated
 
@@ -135,8 +136,10 @@ int main(void) {
 ```C
 #include "JC_ArrayList.h"
 
-static int my_clone(void* dst, const void* src) {
-	*(int*)dst = *(const int*)src;
+/* Deepen in place: elem already holds a shallow copy; replace it with
+ * your own copy. For plain int there is no internal pointer, so do nothing. */
+static int my_clone(void* elem) {
+	(void)elem;
 	return 0;
 }
 

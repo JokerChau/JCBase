@@ -152,3 +152,7 @@ wheels jc_czyString jccstr_concat(jc_czyString a, jc_czyString b);
 ### 更新内容
 > 为 crazyString 新增 jccstr_read、jccstr_write、jccstr_reverse、jccstr_compare、jccstr_compareBytes 接口
 > 完善 crazyString 中英文文档：补充新接口说明、文件读写与比较分组、compareBytes 的调用约定
+
+## 版本26.20-β<br>
+### 更新内容
+> 修正了文档内容及导致各平台CI不通过的小BUG

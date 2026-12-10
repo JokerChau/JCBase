@@ -15,7 +15,7 @@ wheels jc_LinkedList jcll_inner_new(size_t typeSize, unsigned int flags, jcll_cl
 
 #define jcll_newOfWithFlags(type, flags) jcll_inner_new(sizeof(type), flags, NULL, NULL);
 
-#define jcll_newOfOwnElement(type, cloneFn, deleteFn) jcll_inner_new(sizeof(type), JC_LL_FLAG_OWN_ELEMENT, (jcll_cloneFn)cloneFn, (jcll_deleteFn)deleteFn)
+#define jcll_newOfOwnElement(type, cloneFn, deleteFn) jcll_inner_new(sizeof(type), JC_LL_FLAG_OWN_ELEMENT, cloneFn, deleteFn)
 
 wheels unsigned int jcll_getFlags(const jc_LinkedList list);
 

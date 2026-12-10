@@ -28,7 +28,7 @@ cmake_minimum_required(VERSION 3.16)
 #   测试版与正式版各占一套编号，不会冲突。
 
 project(JCBase
-    VERSION 0.26.19.0
+    VERSION 0.26.20.1
     DESCRIPTION "轻量级 C 基础库：String / MutableString / ArrayList / LinkedList / IO / crazyString"
     LANGUAGES C)
 
