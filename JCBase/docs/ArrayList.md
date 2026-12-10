@@ -19,7 +19,7 @@ ArrayList 是建立在连续内存上的动态数组：元素按 `typeSize` 逐�
 ## 回调契约
 
 ```c
-typedef int (*jcal_cloneFn)(void* dst, const void* src);
+typedef int (*jcal_cloneFn)(void* elem);
 typedef void (*jcal_deleteFn)(void* elem);
 ```
 
@@ -260,7 +260,7 @@ int main(void) {
 int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 1;
-	jcal_pushBack(&list, &a);
+	jcal_pushBack(list, &a);
 	int fail = 0;
 	if (jcal_clear(list) != JC_AL__SUCCESSFUL_OP) fail = 1;
 	if (jcal_getLength(list) != 0) fail = 1;
@@ -284,7 +284,7 @@ int main(void) {
 int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 1;
-	jcal_pushBack(&list, &a);
+	jcal_pushBack(list, &a);
 	int fail = 0;
 	if (jcal_shrinkToFit(list) != JC_AL__SUCCESSFUL_OP) fail = 1;
 	if (jcal_getMaxLength(list) != 1) fail = 1;
@@ -329,11 +329,11 @@ int main(void) {
 int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 42;
-	jcal_pushBack(&list, &a);
+	jcal_pushBack(list, &a);
 
 	int out = 0;
 	int fail = 0;
-	if (jcal_getAt(&list, 0, &out, NULL) != JC_AL__SUCCESSFUL_OP || out != 42) fail = 1;
+	if (jcal_getAt(list, 0, &out, NULL) != JC_AL__SUCCESSFUL_OP || out != 42) fail = 1;
 
 	jcal_delete(list);
 	return fail;
@@ -354,13 +354,13 @@ int main(void) {
 int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 1, b = 2;
-	jcal_pushBack(&list, &a);
+	jcal_pushBack(list, &a);
 
 	int fail = 0;
-	if (jcal_setAt(&list, 0, &b) != JC_AL__SUCCESSFUL_OP) fail = 1;
+	if (jcal_setAt(list, 0, &b) != JC_AL__SUCCESSFUL_OP) fail = 1;
 
 	int out = 0;
-	if (jcal_getAt(&list, 0, &out, NULL) != JC_AL__SUCCESSFUL_OP || out != 2) fail = 1;
+	if (jcal_getAt(list, 0, &out, NULL) != JC_AL__SUCCESSFUL_OP || out != 2) fail = 1;
 
 	jcal_delete(list);
 	return fail;
@@ -381,7 +381,7 @@ int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 1;
 	int fail = 0;
-	if (jcal_pushBack(&list, &a) != JC_AL__SUCCESSFUL_OP) fail = 1;
+	if (jcal_pushBack(list, &a) != JC_AL__SUCCESSFUL_OP) fail = 1;
 	if (jcal_getLength(list) != 1) fail = 1;
 	jcal_delete(list);
 	return fail;
@@ -402,7 +402,7 @@ int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 1;
 	int fail = 0;
-	if (jcal_pushFront(&list, &a) != JC_AL__SUCCESSFUL_OP) fail = 1;
+	if (jcal_pushFront(list, &a) != JC_AL__SUCCESSFUL_OP) fail = 1;
 	jcal_delete(list);
 	return fail;
 }
@@ -424,10 +424,10 @@ int main(void) {
 int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 1, b = 2;
-	jcal_pushBack(&list, &a);
+	jcal_pushBack(list, &a);
 
 	int fail = 0;
-	if (jcal_insertAt(&list, &b, 0) != JC_AL__SUCCESSFUL_OP) fail = 1;
+	if (jcal_insertAt(list, &b, 0) != JC_AL__SUCCESSFUL_OP) fail = 1;
 	if (jcal_getLength(list) != 2) fail = 1;
 
 	jcal_delete(list);
@@ -448,10 +448,10 @@ int main(void) {
 int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 1;
-	jcal_pushBack(&list, &a);
+	jcal_pushBack(list, &a);
 
 	int fail = 0;
-	if (jcal_popBack(&list) != JC_AL__SUCCESSFUL_OP) fail = 1;
+	if (jcal_popBack(list) != JC_AL__SUCCESSFUL_OP) fail = 1;
 	if (jcal_getLength(list) != 0) fail = 1;
 
 	jcal_delete(list);
@@ -472,10 +472,10 @@ int main(void) {
 int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 1;
-	jcal_pushBack(&list, &a);
+	jcal_pushBack(list, &a);
 
 	int fail = 0;
-	if (jcal_popFront(&list) != JC_AL__SUCCESSFUL_OP) fail = 1;
+	if (jcal_popFront(list) != JC_AL__SUCCESSFUL_OP) fail = 1;
 	if (jcal_getLength(list) != 0) fail = 1;
 
 	jcal_delete(list);
@@ -499,11 +499,11 @@ int main(void) {
 int main(void) {
 	jc_ArrayList list = jcal_newOf(int);
 	int a = 1, b = 2;
-	jcal_pushBack(&list, &a);
-	jcal_pushBack(&list, &b);
+	jcal_pushBack(list, &a);
+	jcal_pushBack(list, &b);
 
 	int fail = 0;
-	if (jcal_removeAt(&list, 0) != JC_AL__SUCCESSFUL_OP) fail = 1;
+	if (jcal_removeAt(list, 0) != JC_AL__SUCCESSFUL_OP) fail = 1;
 	if (jcal_getLength(list) != 1) fail = 1;
 
 	jcal_delete(list);

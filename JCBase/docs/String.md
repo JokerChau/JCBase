@@ -1069,7 +1069,7 @@ int main(void) {
 > 此为库对外接口，返回 int 类型的状态码，将 str 解析为 float 写入 result<br>
 **注意：mode 语义同 jcstr_toInt；底层使用 strtod，支持小数、指数、以及 C 标准允许的格式（包括十六进制浮点与 inf/nan）；空串或缓冲区为 NULL 返回 JC_STR__EMPTY；内容全为空白返回 JC_STR__BLANK；实例状态异常返回 str->status；result 为 NULL 返回 JC_STR__NULL_FLOAT；格式非法返回 JC_STR__NOT_FLOAT；超出 float 范围返回 JC_STR__OVERFLOW_FLOAT；解析结果是 inf / nan 时直接接受并返回成功；成功返回 JC_STR__SUCCESSFUL_OP**<br>
 #### *接口行为：*<br>
-1. 用 `strtof` 解析，`errno == ERANGE` 视为 **JC_STR__OVERFLOW_FLOAT**
+1. 用 `strtod` 解析，`errno == ERANGE` 视为 **JC_STR__OVERFLOW_FLOAT**
 2. 解析必须覆盖到有效片段的末尾，否则返回 **JC_STR__NOT_FLOAT**
 3. 失败时不修改 `*result`
 4. 全空白返回 **JC_STR__BLANK**

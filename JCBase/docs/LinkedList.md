@@ -82,8 +82,19 @@ int main(void) {
 ```C
 #include "JC_LinkedList.h"
 
+/* 拥有模式必须同时提供 clone 与 delete，缺一个会被清掉标签并置为 JC_LL__NO_CALLBACK。
+   int 没有内部资源：clone 直接返回 0（表示成功），delete 什么都不做。 */
+static int clone_int(void* ele) {
+	(void)ele;
+	return 0;
+}
+
+static void delete_int(void* ele) {
+	(void)ele;
+}
+
 int main(void) {
-	jc_LinkedList list = jcll_newOfOwnElement(int, NULL, NULL);
+	jc_LinkedList list = jcll_newOfOwnElement(int, clone_int, delete_int);
 	int fail = 0;
 	if (!(jcll_getFlags(list) & JC_LL_FLAG_OWN_ELEMENT)) fail = 1;
 	jcll_delete(list);

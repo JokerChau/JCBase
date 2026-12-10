@@ -136,3 +136,19 @@ wheels jc_czyString jccstr_concat(jc_czyString a, jc_czyString b);
 ## 版本26.18-β<br>
 ### 更新内容
 > 为 crazyString 统一设计，并新增 equals/equalsBytes 和 isEmpty、isBlank 接口
+
+## 版本3.0.0.0<br>
+### 更新内容
+> 修正 ArrayList、LinkedList 和 crazyString 三个模块的文档
+> 修复 ArrayList 自动缩容模式下小容量的缩容失败问题
+> 修改 crazyString 的 toCharArray 为拷贝 cap 字节
+
+##  版本3.0.0.2<br>
+### 更新内容
+> 修正测试代码的小BUG
+> 修正文档说明不清的问题
+
+## 版本26.19-α<br>
+### 更新内容
+> 为 crazyString 新增 jccstr_read、jccstr_write、jccstr_reverse、jccstr_compare、jccstr_compareBytes 接口
+> 完善 crazyString 中英文文档：补充新接口说明、文件读写与比较分组、compareBytes 的调用约定

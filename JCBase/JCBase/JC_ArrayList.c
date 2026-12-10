@@ -60,7 +60,7 @@ static int alGrow(JC_ArrayList* list) {
 static int alShrink(JC_ArrayList* list) {
 	// 1. 没达到触发条件 (即使用率 >= 25%)，不缩
 	if (list->maxCount <= 8) return JC_AL__SUCCESSFUL_OP; // 底线：不低于初始容量
-	if (list->count >= list->maxCount / 4) return JC_AL__SUCCESSFUL_OP;
+	if (list->count > (list->maxCount - 1) / 4) return JC_AL__SUCCESSFUL_OP;
 
 	// 2. 计算新容量（缩一半）
 	size_t newCap = list->maxCount / 2;

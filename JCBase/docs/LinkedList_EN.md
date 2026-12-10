@@ -82,8 +82,20 @@ int main(void) {
 ```C
 #include "JC_LinkedList.h"
 
+/* Ownership mode requires both clone and delete; if either is missing the flag is
+   cleared and the status becomes JC_LL__NO_CALLBACK.
+   int has no internal resource: clone reports success and delete does nothing. */
+static int clone_int(void* ele) {
+	(void)ele;
+	return 0;
+}
+
+static void delete_int(void* ele) {
+	(void)ele;
+}
+
 int main(void) {
-	jc_LinkedList list = jcll_newOfOwnElement(int, NULL, NULL);
+	jc_LinkedList list = jcll_newOfOwnElement(int, clone_int, delete_int);
 	int fail = 0;
 	if (!(jcll_getFlags(list) & JC_LL_FLAG_OWN_ELEMENT)) fail = 1;
 	jcll_delete(list);

@@ -10,13 +10,25 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-# 正式版：
-# x.xx.xxx.xxxx
-# 测试版：
-# 0.year.number.α/β（0/1）
+# 正式版：x.xx.xxx.xxxx
+#   四段从高到低对应 1~4 级改动：
+#     第 1 段 x     ：风格统一、接口全体重铸之类的重大改动
+#     第 2 段 xx    ：增删模块
+#     第 3 段 xxx   ：增删接口
+#     第 4 段 xxxx  ：修复 BUG
+#   规则：一次发布取本次改动中级别最高的一项，对应段 +1，其后所有段归零。
+#     例（从 1.2.3.4 出发）：
+#       只修 BUG             → 1.2.3.5
+#       增删接口 + 修 BUG     → 1.2.4.0
+#       增删模块 + 上面全部   → 1.3.0.0
+#       风格重铸 + 上面全部   → 2.0.0.0
+#
+# 测试版：0.year.number.α/β（0/1）
+#   第 1 段固定为 0，表示尚未正式发布；正式发布后从 1 起算，
+#   测试版与正式版各占一套编号，不会冲突。
 
 project(JCBase
-    VERSION 0.26.18.1
+    VERSION 0.26.19.0
     DESCRIPTION "轻量级 C 基础库：String / MutableString / ArrayList / LinkedList / IO / crazyString"
     LANGUAGES C)
 
@@ -27,7 +39,7 @@ option(JCBASE_BUILD_SHARED "构建动态库（DLL / .so）；关闭则构建静�
 option(JCBASE_WERROR       "把警告当作错误" OFF)
 option(JCBASE_32BIT        "强制 32 位构建（仅 GCC / Clang；MSVC 用 -A Win32）" OFF)
 option(JCBASE_INSTALL      "生成 install 规则" ON)
-option(JCBASE_ASAN         "启用 AddressSanitizer（开发用，默认关闭）" ON)
+option(JCBASE_ASAN         "启用 AddressSanitizer（开发用，默认关闭）" OFF)
 
 # ---------------------------------------------------------------------------
 # 单配置生成器：没指定构建类型时默认 Release

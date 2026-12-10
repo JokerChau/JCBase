@@ -1,15 +1,20 @@
 #include "JC_crazyString.h"
-#include "JC_StringStructures.h"
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 #include <ctype.h>
+// #include <errno.h>
 
 struct JC_crazyString {
 	char* buffer;
 	size_t len;
 	size_t cap;
 };
+
+typedef enum {
+	INITIAL_C_STRING_SIZE = 200,
+	GROWTH = 2,
+} cstrConfigs;
 
 /*
  * 设计原则：
@@ -44,6 +49,9 @@ static jc_czyString reallocate(jc_czyString str, size_t wholeCapacity) {
 
 /* 求最小 size_t */
 static size_t minSize_t(size_t a, size_t b) { return a > b ? b : a; }
+
+/* 求最大 size_t */
+static size_t maxSize_t(size_t a, size_t b) { return a > b ? a : b; }
 
 /* 创建空实例：cap = 1。 */
 jc_czyString jccstr_new(void) {
@@ -103,7 +111,7 @@ char* jccstr_toCharArray(jc_czyString str) {
 	if (!str) return NULL;
 	char* cstr = (char*)malloc(str->cap + 1);
 	if (!cstr) return NULL;
-	memcpy(cstr, str->buffer, str->cap + 1);
+	memcpy(cstr, str->buffer, str->cap);
 	return cstr;
 }
 
@@ -454,3 +462,181 @@ bool jccstr_isBlank(jc_czyString str) {
 	}
 	return true;
 }
+
+/* 读取一行，带换行 */
+jc_czyString jccstr_read(FILE* file, bool drain) {
+	if (!file) return NULL;
+
+	size_t cap = 200;
+	size_t len = 0;
+	char* buffer = (char*)malloc(cap);
+	if (!buffer) return NULL;
+
+	int ch;
+	bool readAny = false;
+	bool truncated = false;
+
+	while ((ch = fgetc(file)) != EOF) {
+		readAny = true;
+
+		if (ch == '\n') break;
+
+		if (ch == '\r') {
+			int next = fgetc(file);
+			if (next != '\n' && next != EOF) ungetc(next, file);
+			break;
+		}
+
+		if (len + 1 >= cap) {
+			if (cap > SIZE_MAX / GROWTH) {
+				/* 无法再扩容：停止读取，保留已读内容 */
+				truncated = true;
+				break;
+			}
+
+			size_t newCap = cap * GROWTH;
+			char* newBuf = (char*)realloc(buffer, newCap);
+			if (!newBuf) {
+				/* 分配失败：同样保留已读内容，不再 free */
+				truncated = true;
+				break;
+			}
+			buffer = newBuf;
+			cap = newCap;
+		}
+		buffer[len++] = (char)ch;
+	}
+
+	if (ferror(file) || !readAny) {
+		free(buffer);
+		return NULL;
+	}
+
+	if (truncated && drain) {
+		while ((ch = fgetc(file)) != EOF && ch != '\n');
+	}
+
+	buffer[len] = '\0';
+
+	jc_czyString s = (jc_czyString)malloc(sizeof(struct JC_crazyString));
+	if (!s) { free(buffer); return NULL; }
+	s->buffer = buffer;
+	s->len    = len;
+	s->cap    = cap;
+	return s;
+}
+
+int jccstr_write(const jc_czyString str, FILE* file, bool newLine) {
+	if (!str || !file) return -1;
+
+	if (str->len > 0 &&
+		fwrite(str->buffer, 1, str->len, file) != str->len) {
+		return -1;
+		}
+	if (newLine && fputc('\n', file) == EOF) return -1;
+
+	return 0;
+}
+
+void jccstr_reverse(jc_czyString str) {
+	if (!str || !str->len) return;
+	for (size_t i = 0; i < str->len / 2; i++) {
+		char tmp = str->buffer[i];
+		str->buffer[i] = str->buffer[str->len - 1 - i];
+		str->buffer[str->len - 1 - i] = tmp;
+	}
+}
+
+int jccstr_compare(jc_czyString str, jc_czyString obj) {
+	if (!str && !obj) return 0;
+	if (!str) return -1;
+	if (!obj) return 1;
+	int r = strcmp(str->buffer, obj->buffer);
+	return r < 0 ? -1 : r > 0 ? 1 : 0;
+}
+
+int jccstr_compareBytes(jc_czyString self, const char* content, size_t length) {
+	if (!self && !content) return 0;
+	if (!self) return -1;
+	if (!content) return 1;
+	size_t cmpLen = maxSize_t(self->len, length);
+	int r = memcmp(self->buffer, content, cmpLen);
+	return r < 0 ? -1 : r > 0 ? 1 : 0;
+}
+
+/* 按 delimiter 切分字符串。
+ *
+ * 参数：
+ *   str       源字符串（不修改）
+ *   delimiter 分隔符，只能是单个字节
+ *   keepEmpty 是否保留长度为 0 的段（""）
+ *   outCount  必传，返回结果数组的元素个数；失败时置 0
+ *
+ * 返回：
+ *   成功：指向 jc_czyString 数组的指针，长度由 *outCount 给出；
+ *         数组内不包含 NULL 元素，元素全部有效（*outCount 可以为 0）
+ *   失败：NULL，并设置 errno（EINVAL 参数非法 / ENOMEM 内存不足 / EOVERFLOW 容量溢出）
+ *
+ * 所有权：
+ *   调用方负责对每个元素调用 jccstr_delete，最后 free 数组本身。
+ */
+/*
+jc_czyString* jccstr_split(jc_czyString str, char delimiter,
+						   bool keepEmpty, size_t* outCount) {
+	if (outCount) *outCount = 0;
+	if (!str || !outCount) { errno = EINVAL; return NULL; }
+
+	size_t cap = 4;
+	size_t count = 0;
+	jc_czyString* out = (jc_czyString*)malloc(cap * sizeof *out);
+	if (!out) { errno = ENOMEM; return NULL; }
+
+	size_t start = 0;
+
+	for (size_t i = 0; i <= str->len; i++) {
+		bool atEnd = (i == str->len);
+		if (!atEnd && str->buffer[i] != delimiter) continue;
+
+		size_t segLen = i - start;
+		if (segLen > 0 || keepEmpty) {
+			jc_czyString seg = jccstr_newFrom(str->buffer + start, segLen);
+			if (!seg) { errno = ENOMEM; goto fail; }
+
+			if (count == cap) {
+				if (cap > SIZE_MAX / (2 * sizeof *out)) {
+					jccstr_delete(seg);
+					errno = EOVERFLOW;
+					goto fail;
+				}
+				size_t newCap = cap * 2;
+				jc_czyString* nb = (jc_czyString*)realloc(out, newCap * sizeof *out);
+				if (!nb) {
+					jccstr_delete(seg);
+					errno = ENOMEM;
+					goto fail;
+				}
+				out = nb;
+				cap = newCap;
+			}
+			out[count++] = seg;
+		}
+
+		if (atEnd) break;
+		start = i + 1;
+	}
+
+	*outCount = count;
+	return out;
+
+	fail:
+		for (size_t k = 0; k < count; k++) jccstr_delete(out[k]);
+	free(out);
+	return NULL;
+}
+
+void jccstr_splitFree(jc_czyString* arr, size_t count) {
+	if (!arr) return;
+	for (size_t i = 0; i < count; i++) jccstr_delete(arr[i]);
+	free(arr);
+}
+*/

@@ -24,8 +24,6 @@ JC_crazyString.h
 JC_crazyString.c
 crazyString.md
 crazyString_EN.md
-HTUcrazyString.md
-HTUcrazyString_EN.md
 
 
 ArrayList：
@@ -44,8 +42,8 @@ JC_LinkedListStructures.h
 
 1.LinkedList：
 JC_LinkedListSrc.h
-JC_ArrayList.h
-JC_ArrayList.c
+JC_LinkedList.h
+JC_LinkedList.c
 LinkedList.md
 LinkedList_EN.md
 
@@ -102,81 +100,22 @@ Design of String:
 
 Design of ArrayList:
 1. API rules of name: jcal_<function name>, the crazy branch should use name: jccal_<function name>, the callback branch should use name: jclbkal_<function name>
-2. Part ArrayList: 
  
-	typedef struct JC_ArrayList {
-		void* data;				// 数据内容
-		size_t alCount;			// 当前数量
-		size_t alMaxCount;		// 最大容量
-		size_t typeSize;		// 类型大小
-		int status;				// 当前AL状态
-	} JC_ArrayList;
- 
-	typedef JC_ArrayList jc_ArrayList;
- 
-3. Part of callback ArrayList:
- 
-	typedef struct JC_callbackArrayList JC_callbackArrayList;
-	typedef JC_callbackArrayList* jc_clbkArrayList;
-	typedef struct JC_callbackcore JC_callbackcore;
- 
-	typedef struct JC_callbackcore {
-		jc_clbkArrayList (*jcclbkal_inner_clone)(const jc_clbkArrayList list);
-		jc_clbkArrayList (*jcclbkal_inner_delete)(jc_clbkArrayList list);
-	} JC_callbackcore;
- 
-	typedef struct JC_callbackArrayList {
-		void* data;
- 		size_t alCount;
- 		size_t alMaxCount;
- 		size_t typeSize;
- 		int status;
-		JC_callbackcore callbackcore;
-	} JC_callbackArrayList;
- 
-4. Part of crazy ArrayList:
-		
-	typedef struct JC_crazyArrayList {
- 		void* data;
- 		size_t alCount;
- 		size_t alMaxCount;
- 		size_t typeSize;
-	} JC_crazyArrayList;
- 
-	typedef JC_crazyArrayList* jc_czyArrayList;
- 
-5. Rules of naming status:
+2. Rules of naming status:
 	
 		Take ArrayList as an example, the status of the ArrayList is defined as follows:
 		JC_AL__NULL = -2,					// NULL AL实例
-		Take crazy ArrayList as an example, the status of the crazy ArrayList is defined as follows:
-		JC_CAl__NULL = -2,					// NULL CAL实例
      
 	JC_ArrayListStatus as the name of JC_ArrayList
 	
-	6. About file name:
+3. About file name:
 		Take ArrayList as an example, the file name is JC_ArrayList.h, the source file name is JC_ArrayList.c, and the header file for the status definition is JC_ArrayListSrc.h.
 
 
 Design of LinkedList:
 1. API rules of name: jcll_<function name>, the crazy branch should use name: jccll_<function name>, the callback branch should use name: jcclbkll_<function name>
-2. Part LinkedList: 
  
-	typedef struct JC_LinkedList {
-		LinkedListNode* header;
-		size_t count;
-		size_t typeSize;
-		int status;
-	} JC_LinkedList;
-
-	typedef struct JC_LinkedListNode {
-		LinkedListNode* prior, * next;
-		void* data;
-	} JC_LinkedListNode;
- 
-	typedef JC_LinkedList* jc_LinkedList;
- 
-3. Rules of naming status:
+2. Rules of naming status:
 	
 		Take LinkedList as an example, the status of the LinkedList is defined as follows:
 		JC_LL__NULL = -2,					// NULL LL实例
@@ -185,5 +124,5 @@ Design of LinkedList:
      
 	JC_LinkedListStatus as the name of JC_LinkedList
 	
-4. About file name:
+3. About file name:
 		Take LinkedList as an example, the file name is JC_LinkedList.h, the source file name is JC_LinkedList.c, and the header file for the status definition is JC_LinkedListSrc.h.

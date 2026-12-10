@@ -95,6 +95,7 @@ jccstr_delete(s);
 - Remove: `removeAt`, `removeInRange`.
 - Insert: `insertAt`, `insertBytes`.
 - Replace all: `setContent`.
+- In-place reverse: `reverse` (byte-wise, not character-wise).
 - Append: `appendBytes`, `append`.
 - Concatenate into a new instance: `concat`.
 
@@ -110,6 +111,15 @@ Modifying interfaces usually return `str` itself, so calls can be chained.
 
 - `equals`: compares two instances; two NULLs are equal, one NULL is not.
 - `equalsBytes`: compares an instance with `content + length`; two NULLs are equal, one NULL is not.
+- `isEmpty`: true when `len == 0` (or the instance is NULL); `cap` is irrelevant.
+- `isBlank`: true when `[0, len)` is all whitespace (or the instance is NULL / `len == 0`); the residual area is not scanned.
+- `compare`: strcmp-style comparison of the contents, returning -1 / 0 / 1; two NULLs are equal.
+- `compareBytes`: compares with `content + length` using memcmp over `max(len, length)` bytes; out-of-bounds is the caller's responsibility.
+
+### 6. File I/O
+
+- `read`: reads one line from a `FILE*`; the `\n` / `\r` line ending is not part of the content. An empty line yields an empty instance, EOF yields NULL.
+- `write`: writes the content to a `FILE*`, optionally followed by a newline; returns 0 on success, -1 on failure.
 
 ## Interface Behavior
 
@@ -272,6 +282,13 @@ content must be non-NULL and have at least length readable bytes.
 Returns str itself.
 ```
 
+> void jccstr_reverse(jc_czyString str)
+```text
+Reverses [0, len) in place; does nothing when str == NULL or len == 0.
+len, cap and the residual area are unchanged; returns void.
+Reversal works on bytes, not characters/code points: a multi-byte UTF-8 character becomes an invalid sequence.
+```
+
 ### Capacity
 
 > jc_czyString jccstr_reserve(jc_czyString str, size_t wholeCapacity)
@@ -338,6 +355,29 @@ It relies on a and b having accurate len; if either contains an embedded '\0' (c
 The returned instance must be released with jccstr_delete.
 ```
 
+### File I/O
+
+> jc_czyString jccstr_read(FILE* file, bool drain)
+```text
+Reads one line from file and returns a new instance; the trailing '\n' or '\r' is never part of the content.
+- file == NULL: returns NULL.
+- The content is every byte from the current position up to '\n', up to a lone '\r', or up to EOF.
+  '\r\n' is consumed as a single line ending; if the byte after '\r' is neither '\n' nor EOF, it is pushed back with ungetc.
+- An empty line (a line ending encountered immediately) returns an instance with len == 0, not NULL.
+- Hitting EOF before reading any byte returns NULL (EOF indicator); a read error (ferror) also returns NULL.
+- The buffer starts at cap = 200 and doubles; on allocation failure or capacity overflow it returns what has been read so far:
+  with drain == true the rest of the line is consumed up to the line ending or EOF; with drain == false the rest stays in the file.
+Release the result with jccstr_delete; buffer is '\0'-terminated and len excludes the line ending.
+```
+
+> int jccstr_write(const jc_czyString str, FILE* file, bool newLine)
+```text
+Writes [0, len) to file; the terminating '\0' is not written.
+- str == NULL or file == NULL: returns -1.
+- With newLine == true, one more '\n' is written.
+- Returns -1 when writing fails (fwrite wrote fewer bytes, or fputc fails); returns 0 on success.
+```
+
 ### Comparison
 
 > bool jccstr_equals(jc_czyString self, jc_czyString obj)
@@ -359,10 +399,52 @@ No address comparison is used; content may point into self->buffer.
 content must have at least length readable bytes; when length == 0, self->len == 0 returns true.
 ```
 
+> bool jccstr_isEmpty(jc_czyString str)
+```text
+Reports whether the instance content is empty.
+- str == NULL: true.
+- str->len == 0: true.
+- Otherwise: false.
+Only len is considered; cap and the residual area after len are ignored, so an instance with len == 0 and a large cap still returns true.
+```
+
+> bool jccstr_isBlank(jc_czyString str)
+```text
+Reports whether [0, len) consists only of whitespace characters.
+- str == NULL: true.
+- len == 0: true.
+- Otherwise every byte is tested with isspace (each byte is converted to unsigned char first);
+  the first non-whitespace byte returns false; all whitespace returns true.
+Only [0, len) is scanned; the residual area and the terminating '\0' are never treated as content.
+The result depends on the current locale's isspace; under the default "C" locale the whitespace characters are space, \t, \n, \v, \f and \r.
+```
+
+> int jccstr_compare(jc_czyString str, jc_czyString obj)
+```text
+Compares the contents of two instances with strcmp semantics (both are '\0'-terminated).
+- Both NULL: returns 0.
+- Only str is NULL: returns -1; only obj is NULL: returns 1.
+- Otherwise the result is normalized to -1 / 0 / 1.
+Only the content is compared; the residual beyond len is ignored; two empty strings are equal.
+If an embedded '\0' was written into the content via charAt, strcmp stops at that point.
+```
+
+> int jccstr_compareBytes(jc_czyString self, const char* content, size_t length)
+```text
+Compares the instance content with the first length bytes of content.
+- Both NULL: returns 0; only self is NULL: returns -1; only content is NULL: returns 1.
+- Otherwise memcmp over max(len, length) bytes, normalized to -1 / 0 / 1.
+Calling contract (out-of-bounds is the caller's responsibility):
+  - content must provide at least max(len, length) readable bytes;
+  - length must not exceed the real capacity cap of self->buffer, otherwise the read goes out of bounds.
+Normally the content is '\0'-terminated, so the shorter side differs from the other at its terminator and the result orders "the one that ends first is smaller";
+if both sides have '\0' at the same position, the comparison continues into self's residual area and the result depends on that residual.
+```
+
 ## Notes
 
 1. The pointer returned by `viewBuffer` becomes invalid after modification, growth or release; do not keep it and do not free it.
-2. `toCharArray` returns heap memory that must be freed; the current implementation copies cap + 1 bytes (including residual), and callers should use only `[0, len]`.
+2. `toCharArray` returns heap memory that must be freed; the current implementation copies cap bytes (including residual), the (cap + 1)-th byte has no guaranteed content, and callers should use only `[0, len]`.
 3. `charAt` performs no bounds check and returns a writable pointer; writing `'\0'` does not update `len`; writing into residual does not affect the string; out-of-bounds access is undefined behavior.
 4. Every `content + length` interface requires at least `length` readable bytes in content. Even when an early `'\0'` exists, the implementation may still copy `length` bytes to preserve residual, so guaranteeing only `strlen + 1` bytes is not enough.
 5. Do not let `content` point into `str->buffer`: growth may realloc and leave the source pointer dangling. `insertBytes` forbids this explicitly; the other content interfaces should follow the same rule.
@@ -373,3 +455,4 @@ content must have at least length readable bytes; when length == 0, self->len ==
 10. `shrinkToFit` discards the residual in `(len, cap)`; `clone` preserves it.
 11. All ranges are half-open `[from, to)` or `[from, from + length)`; `cap` includes the trailing `'\0'`.
 12. On failure, modifying interfaces usually return the instance unchanged and provide no status code; to detect failure, compare the length/capacity before and after, or check for NULL.
+13. `compareBytes` compares `max(len, length)` bytes: the caller must guarantee at least that many readable bytes in content, and `length` must not exceed the instance `cap`; out-of-bounds is the caller's responsibility.

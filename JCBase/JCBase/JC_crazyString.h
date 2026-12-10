@@ -3,6 +3,7 @@
 #include "wheel_ex.h"
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdio.h>
 
 typedef struct JC_crazyString JC_crazyString;
 typedef JC_crazyString* jc_czyString;
@@ -66,3 +67,20 @@ wheels bool jccstr_equalsBytes(jc_czyString self, const char* const content, siz
 wheels bool jccstr_isEmpty(jc_czyString str);
 
 wheels bool jccstr_isBlank(jc_czyString str);
+
+wheels jc_czyString jccstr_read(FILE* file, bool drain);
+
+wheels int jccstr_write(const jc_czyString str, FILE* file, bool newLine);
+
+wheels void jccstr_reverse(jc_czyString str);
+
+wheels int jccstr_compare(jc_czyString str, jc_czyString obj);
+
+wheels int jccstr_compareBytes(jc_czyString self, const char* content, size_t length);
+
+/*
+wheels jc_czyString* jccstr_split(jc_czyString str, char delimiter,
+                           bool keepEmpty, size_t* outCount);
+
+wheels void jccstr_splitFree(jc_czyString* arr, size_t count);
+*/

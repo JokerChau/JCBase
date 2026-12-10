@@ -95,6 +95,7 @@ jccstr_delete(s);
 - 删除：`removeAt`、`removeInRange`。
 - 插入：`insertAt`、`insertBytes`。
 - 整体替换：`setContent`。
+- 原地反转：`reverse`（按字节反转，不按字符）。
 - 追加：`appendBytes`、`append`。
 - 拼接成新实例：`concat`。
 
@@ -110,6 +111,15 @@ jccstr_delete(s);
 
 - `equals`：两个实例比较；两个 NULL 相等，一方 NULL 不等。
 - `equalsBytes`：实例与 `content + length` 比较；两个 NULL 相等，一方 NULL 不等。
+- `isEmpty`：`len == 0`（或实例为 NULL）为 true，与 `cap` 无关。
+- `isBlank`：`[0, len)` 全为空白（或实例为 NULL、`len == 0`）为 true，不扫描残留区。
+- `compare`：按 `strcmp` 语义比较内容，返回 -1 / 0 / 1；两个 NULL 相等。
+- `compareBytes`：与 `content + length` 比较，按 `max(len, length)` 字节做 `memcmp`；越界由调用方保证。
+
+### 6. 文件读写
+
+- `read`：从 `FILE*` 读一行，行尾的 `\n` / `\r` 不进入内容；空行返回空实例，EOF 返回 NULL。
+- `write`：把内容写入 `FILE*`，可选追加一个换行；成功返回 0，失败返回 -1。
 
 ## 接口行为
 
@@ -153,7 +163,7 @@ content == NULL 或 length == SIZE_MAX 返回 NULL；content 至少要有 length
 > char* jccstr_toCharArray(jc_czyString str)
 ```text
 返回一份以 '\0' 结尾的拷贝，调用方负责 free；str == NULL 或分配失败返回 NULL。
-注意：当前实现按 cap + 1 字节复制，会把第一个 '\0' 之后的残留也带出去，并且多读 1 字节；调用方只应依赖前 len + 1 字节，不要依赖其余内容。
+注意：当前实现按 cap 字节复制，并且多申请 1 字节；调用方只应依赖前 len + 1 字节，不要依赖其余内容。
 ```
 
 > size_t jccstr_getLength(jc_czyString str)
@@ -272,6 +282,13 @@ content 必须非 NULL，且至少有 length 字节可读。
 返回 str 本身。
 ```
 
+> void jccstr_reverse(jc_czyString str)
+```text
+原地反转 [0, len) 的字节；str == NULL 或 len == 0 时什么都不做。
+len、cap 和残留区都不变；返回 void。
+按字节反转，不按字符/码点反转：UTF-8 多字节字符会被反转成非法序列。
+```
+
 ### 容量
 
 > jc_czyString jccstr_reserve(jc_czyString str, size_t wholeCapacity)
@@ -338,6 +355,29 @@ a 或 b 为 NULL、长度溢出、分配失败返回 NULL。
 返回的实例需通过 jccstr_delete 释放。
 ```
 
+### 文件读写
+
+> jc_czyString jccstr_read(FILE* file, bool drain)
+```text
+从 file 读取一行，返回新实例；行尾的 '\n' 或 '\r' 不会进入内容。
+- file == NULL：返回 NULL。
+- 内容为当前位置到 '\n'、到单独的 '\r'、或到 EOF 之前的字节；
+  '\r\n' 作为一个行尾整体消耗；'\r' 后面若既不是 '\n' 也不是 EOF，该字符会被 ungetc 退回。
+- 空行（立刻遇到行尾）返回 len == 0 的实例，不是 NULL。
+- 一个字节都没读到就到达 EOF：返回 NULL（EOF 指示）；读取出错（ferror）同样返回 NULL。
+- 缓冲区初始 cap = 200，按 2 倍扩容；扩容失败或容量溢出时返回已读到的部分：
+  drain == true 时继续把该行剩余字节读到行尾或 EOF，drain == false 时把剩余部分留在文件里。
+返回的实例需通过 jccstr_delete 释放；buffer 以 '\0' 结尾，len 不含行尾。
+```
+
+> int jccstr_write(const jc_czyString str, FILE* file, bool newLine)
+```text
+把 [0, len) 写入 file，不写终止符 '\0'。
+- str == NULL 或 file == NULL：返回 -1。
+- newLine == true 时再写一个 '\n'。
+- 写入失败（fwrite 字节数不符、fputc 失败）返回 -1；成功返回 0。
+```
+
 ### 比较
 
 > bool jccstr_equals(jc_czyString self, jc_czyString obj)
@@ -359,10 +399,52 @@ a 或 b 为 NULL、长度溢出、分配失败返回 NULL。
 content 至少要有 length 字节可读；length == 0 时，self->len == 0 即返回 true。
 ```
 
+> bool jccstr_isEmpty(jc_czyString str)
+```text
+判断实例的内容是否为空。
+- str == NULL：返回 true。
+- str->len == 0：返回 true。
+- 其余情况返回 false。
+只看 len，不看 cap，也不看 len 之后的残留区；len 为 0 而 cap 很大的实例同样返回 true。
+```
+
+> bool jccstr_isBlank(jc_czyString str)
+```text
+判断实例的 [0, len) 是否全部为空白字符。
+- str == NULL：返回 true。
+- len == 0：返回 true。
+- 其余情况逐字节用 isspace 判断（实现会先转成 unsigned char 再传入）：
+  遇到第一个非空白字节立即返回 false；全部为空白返回 true。
+只看 [0, len)，不扫描残留区，也不会把结尾的 '\0' 当作内容；
+判定依赖当前 locale 的 isspace：默认 C locale 下认定为空白的是空格、\t、\n、\v、\f、\r。
+```
+
+> int jccstr_compare(jc_czyString str, jc_czyString obj)
+```text
+按 strcmp 语义比较两个实例的内容（以 '\0' 结尾）。
+- 两个都是 NULL：返回 0。
+- 只有 str 为 NULL：返回 -1；只有 obj 为 NULL：返回 1。
+- 其余情况：返回值归一化为 -1 / 0 / 1。
+只比较内容，不看 len 之外的残留；两个空串相等。
+若内容中被 charAt 写入了内嵌的 '\0'，strcmp 会在该处停止比较。
+```
+
+> int jccstr_compareBytes(jc_czyString self, const char* content, size_t length)
+```text
+把实例内容与 content 的前 length 字节比较。
+- 两个都是 NULL：返回 0；只有 self 为 NULL：返回 -1；只有 content 为 NULL：返回 1。
+- 其余情况：对 max(len, length) 字节做 memcmp，返回值归一化为 -1 / 0 / 1。
+调用约定（越界由调用方负责）：
+  - content 至少要提供 max(len, length) 字节可读；
+  - length 不能超过 self->buffer 的实际容量 cap，否则会读越界。
+正常情况下实例内容以 '\0' 结尾，较短一方会在终止符处与对方不同，于是得到“谁先到尾谁更小”的排序；
+若双方在同一位置都是 '\0'，比较会继续深入 self 的残留区，结果取决于残留内容。
+```
+
 ## 注意事项
 
 1. `viewBuffer` 的指针在修改、扩容或释放后失效；不要保存、不要 free。
-2. `toCharArray` 返回堆内存，必须 free；当前实现会复制 cap + 1 字节（含残留），调用方只应使用 `[0, len]`。
+2. `toCharArray` 返回堆内存，必须 free；当前实现会复制 cap 字节（含 len 之后的残留），第 cap+1 字节不承诺内容，调用方只应使用 `[0, len]`。
 3. `charAt` 不检查边界，返回可写指针；写 `'\0'` 不会更新 `len`；写残留区不影响字符串；越界是未定义行为。
 4. 所有 `content + length` 接口要求 content 至少有 `length` 字节可读；即使有提前的 `'\0'`，实现仍可能拷贝 `length` 字节以保留残留，所以不能只保证 `strlen + 1` 字节。
 5. `content` 不要指向 `str->buffer`：扩容可能 realloc，源指针会悬空；`insertBytes` 明确禁止，其他 content 接口也建议遵守。
@@ -373,3 +455,4 @@ content 至少要有 length 字节可读；length == 0 时，self->len == 0 即�
 10. `shrinkToFit` 会丢弃 `(len, cap)` 的残留；`clone` 会保留残留。
 11. 所有区间都是左闭右开 `[from, to)` 或 `[from, from + length)`；`cap` 包含结尾 `'\0'`。
 12. 失败时修改类接口通常原样返回，不提供状态码；需要判断是否成功时，比较修改前后的长度、容量或检查 NULL。
+13. `compareBytes` 按 `max(len, length)` 字节比较：调用方必须保证 content 至少有这么多字节可读，且 `length` 不超过实例的 `cap`；越界由调用方负责。

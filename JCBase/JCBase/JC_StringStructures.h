@@ -60,7 +60,6 @@ typedef struct JC_String {
 typedef enum {
 	INITIAL_STRING_SIZE = 200,
 	INITIAL_MS_SIZE = 200,
-	INITIAL_C_STRING_SIZE = 200,
 	GROWTH = 2,
 }strSizes;
 
