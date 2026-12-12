@@ -101,7 +101,7 @@ void jccstr_delete(jc_czyString str) {
 }
 
 /* 返回内部 buffer 的只读视图；实例修改、扩容或释放后失效。 */
-const char* jccstr_viewBuffer(jc_czyString str) {
+const char* jccstr_view(jc_czyString str) {
 	if (!str) return NULL;
 	return str->buffer;
 }
@@ -116,25 +116,35 @@ char* jccstr_toCharArray(jc_czyString str) {
 }
 
 /* 返回记录的 len；NULL 返回 0。 */
-size_t jccstr_getLength(jc_czyString str) {
+size_t jccstr_len(jc_czyString str) {
 	if (!str) return 0;
 	return str->len;
 }
 
 /* 返回记录的 cap；NULL 返回 0。 */
-size_t jccstr_getCapacity(jc_czyString str) {
+size_t jccstr_cap(jc_czyString str) {
 	if (!str) return 0;
 	return str->cap;
 }
 
 /* 返回 buffer + index 的可写指针；不检查边界。 */
-char* jccstr_charAt(jc_czyString str, size_t index) {
+char* jccstr_ptrAt(jc_czyString str, size_t index) {
 	if (!str) return NULL;
 	return str->buffer + index;
 }
 
+char* jccstr_first(jc_czyString str) {
+	if (!str) return NULL;
+	return str->buffer;
+}
+
+char* jccstr_last(jc_czyString str) {
+	if (!str) return NULL;
+	return str->buffer + str->len - 1;
+}
+
 /* 返回 buffer[index]；不检查边界。 */
-char jccstr_viewAt(jc_czyString str, size_t index) {
+char jccstr_getAt(jc_czyString str, size_t index) {
 	if (!str) return '\0';
 	return str->buffer[index];
 }
@@ -218,7 +228,7 @@ jc_czyString jccstr_removeAt(jc_czyString str, size_t index) {
 }
 
 /* 删除 [from, to)；from > len 时只操作 buffer。 */
-jc_czyString jccstr_removeInRange(jc_czyString str, size_t from, size_t to) {
+jc_czyString jccstr_removeRange(jc_czyString str, size_t from, size_t to) {
 	if (!str) return str;
 
 	if (from > str->len) {
@@ -331,9 +341,9 @@ jc_czyString jccstr_setContent(jc_czyString str, const char* content, size_t len
 }
 
 /* 只增不减地预分配容量。 */
-jc_czyString jccstr_reserve(jc_czyString str, size_t wholeCapacity) {
+jc_czyString jccstr_reserve(jc_czyString str, size_t totalCapacity) {
 	if (!str) return NULL;
-	if (str->cap < wholeCapacity) reallocate(str, wholeCapacity);
+	if (str->cap < totalCapacity) reallocate(str, totalCapacity);
 	return str;
 }
 
@@ -464,7 +474,7 @@ bool jccstr_isBlank(jc_czyString str) {
 }
 
 /* 读取一行，带换行 */
-jc_czyString jccstr_read(FILE* file, bool drain) {
+jc_czyString jccstr_readLine(FILE* file, bool skipRest) {
 	if (!file) return NULL;
 
 	size_t cap = 200;
@@ -512,7 +522,7 @@ jc_czyString jccstr_read(FILE* file, bool drain) {
 		return NULL;
 	}
 
-	if (truncated && drain) {
+	if (truncated && skipRest) {
 		while ((ch = fgetc(file)) != EOF && ch != '\n');
 	}
 

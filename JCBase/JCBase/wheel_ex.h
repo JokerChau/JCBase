@@ -1,6 +1,6 @@
 #pragma once
 
-#define VERSION "0.26.20.1"
+#define VERSION "0.26.21.1"
 // 请勿据此作为版本切换根据
 
 /* 编译/链接模式：

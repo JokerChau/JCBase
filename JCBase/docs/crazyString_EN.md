@@ -7,7 +7,7 @@
 
 ### 1. Two general principles
 
-1. Compromise with NULL instances, C type limits and hardware limits: `length` is carried by the library; library functions that may affect `length` keep it accurate. The only exception is when the caller modifies the buffer directly through `charAt` (or by casting away the `const` of `viewBuffer`).
+1. Compromise with NULL instances, C type limits and hardware limits: `length` is carried by the library; library functions that may affect `length` keep it accurate. The only exception is when the caller modifies the buffer directly through `ptrAt` (or by casting away the `const` of `view`).
 2. Priority: **string semantics → buffer semantics → standard library implementation → language design**.
 
 The comment at the top of the C file explains this in three notes:
@@ -40,12 +40,12 @@ buffer[len] == '\0'
 
 By design, all library interfaces that modify content should maintain this invariant. Exceptions from external modification are:
 
-- `jccstr_charAt` returns a writable pointer; if the caller writes `'\0'`, `len` is not updated automatically.
-- Casting away the `const` of `jccstr_viewBuffer` and writing through it also breaks the invariant.
+- `jccstr_ptrAt` returns a writable pointer; if the caller writes `'\0'`, `len` is not updated automatically.
+- Casting away the `const` of `jccstr_view` and writing through it also breaks the invariant.
 
 In addition, the current `jccstr_setContent` implementation does not scan content for `'\0'`; see its interface description.
 
-After such an operation, the behavior of `getLength`, `equals`, `viewBuffer`, etc. is the caller's responsibility. Use `endAt` or similar interfaces to repair the state if needed.
+After such an operation, the behavior of `len`, `equals`, `view`, etc. is the caller's responsibility. Use `endAt` or similar interfaces to repair the state if needed.
 
 ### 5. Range and length conventions
 
@@ -64,7 +64,7 @@ jc_czyString s = jccstr_newFrom("hello", 5);
 if (!s) return 1;
 
 jccstr_appendBytes(s, ", world", 7);
-printf("%s\n", jccstr_viewBuffer(s)); /* hello, world */
+printf("%s\n", jccstr_view(s)); /* hello, world */
 
 char* copy = jccstr_toCharArray(s);
 if (copy) {
@@ -82,17 +82,20 @@ jccstr_delete(s);
 
 ### 2. Read
 
-- `jccstr_viewBuffer`: read-only view of the internal buffer; do not modify or free; the pointer may become invalid after modification, growth or release.
+- `jccstr_view`: read-only view of the internal buffer; do not modify or free; the pointer may become invalid after modification, growth or release.
 - `jccstr_toCharArray`: returns a `'\0'`-terminated copy; the caller frees it.
-- `jccstr_getLength` / `jccstr_getCapacity`: return `len` / `cap`.
-- `jccstr_viewAt`: reads one byte by index.
+- `jccstr_len` / `jccstr_cap`: return `len` / `cap`.
+- `jccstr_getAt`: reads one byte by index.
+- `jccstr_ptrAt`: returns a writable pointer to `buffer + index`; no bounds check.
+- `jccstr_first`: returns a pointer to the first byte (`buffer`); returns NULL for a NULL instance.
+- `jccstr_last`: returns a pointer to the last byte (`buffer + len - 1`); returns NULL for a NULL instance; undefined for an empty string, so the caller must ensure `len > 0`.
 
 ### 3. Modify
 
 - One byte: `changeAt`.
 - Range overwrite: `changeFrom`.
 - Truncate: `endAt`, `clear`.
-- Remove: `removeAt`, `removeInRange`.
+- Remove: `removeAt`, `removeRange`.
 - Insert: `insertAt`, `insertBytes`.
 - Replace all: `setContent`.
 - In-place reverse: `reverse` (byte-wise, not character-wise).
@@ -154,7 +157,7 @@ Do not pass a non-instance pointer cast to jc_czyString.
 
 ### Views and queries
 
-> const char* jccstr_viewBuffer(jc_czyString str)
+> const char* jccstr_view(jc_czyString str)
 ```text
 Returns a const view of the internal buffer; returns NULL when str == NULL.
 Do not modify through this pointer and do not free it; the pointer may become invalid after modification, growth or release.
@@ -166,19 +169,19 @@ Returns a '\0'-terminated copy; the caller must free it. Returns NULL when str =
 Note: the current implementation copies cap + 1 bytes, including the residual after the first '\0' and one extra byte read; callers should rely only on the first len + 1 bytes.
 ```
 
-> size_t jccstr_getLength(jc_czyString str)
+> size_t jccstr_len(jc_czyString str)
 ```text
 Returns the recorded len (excluding the trailing '\0'); returns 0 when str == NULL.
 For a valid instance, len == strlen(buffer).
 ```
 
-> size_t jccstr_getCapacity(jc_czyString str)
+> size_t jccstr_cap(jc_czyString str)
 ```text
 Returns the recorded cap (bytes, including the trailing '\0'); returns 0 when str == NULL.
 At most cap - 1 content bytes fit.
 ```
 
-> char* jccstr_charAt(jc_czyString str, size_t index)
+> char* jccstr_ptrAt(jc_czyString str, size_t index)
 ```text
 Returns a writable pointer buffer + index; returns NULL when str == NULL.
 No bounds check: the caller must ensure index < cap.
@@ -186,7 +189,7 @@ Writing '\0' through it does not update len; writing into the residual area does
 If len and strlen(buffer) become inconsistent, the caller is responsible.
 ```
 
-> char jccstr_viewAt(jc_czyString str, size_t index)
+> char jccstr_getAt(jc_czyString str, size_t index)
 ```text
 Returns buffer[index]; returns '\0' when str == NULL.
 No bounds check: the caller must ensure index < cap.
@@ -239,7 +242,7 @@ Normal use is index < len; index == len is not accepted; index > len only affect
 Returns str itself.
 ```
 
-> jc_czyString jccstr_removeInRange(jc_czyString str, size_t from, size_t to)
+> jc_czyString jccstr_removeRange(jc_czyString str, size_t from, size_t to)
 ```text
 Returns NULL when str == NULL; removes the half-open range [from, to).
 - from > len: buffer semantics; requires from <= to <= cap; shifts [to, cap) to from; len is unchanged; only residual is affected.
@@ -291,9 +294,9 @@ Reversal works on bytes, not characters/code points: a multi-byte UTF-8 characte
 
 ### Capacity
 
-> jc_czyString jccstr_reserve(jc_czyString str, size_t wholeCapacity)
+> jc_czyString jccstr_reserve(jc_czyString str, size_t totalCapacity)
 ```text
-Returns NULL when str == NULL; grows to wholeCapacity when cap < wholeCapacity; otherwise does nothing.
+Returns NULL when str == NULL; grows to totalCapacity when cap < totalCapacity; otherwise does nothing.
 Grows only, never shrinks; keeps the original cap on failure; content and residual are unchanged.
 Returns str itself.
 ```
@@ -340,7 +343,7 @@ Returns NULL when str == NULL; other must be non-NULL (the current implementatio
 Returns str on length overflow or growth failure; grows to oldLen + other->len + 1 if needed.
 After growth, takes src = (str == other) ? str->buffer : other->buffer; copies other->len bytes to buffer + oldLen; writes '\0' at oldLen + addLen; scans from oldLen to the first '\0' and sets len to that position.
 Normally (other's [0, len) contains no '\0'): len = oldLen + addLen; self-append is allowed; other is unchanged.
-If other was corrupted by charAt (contains an embedded '\0'): the appended part is truncated at the first '\0' and len becomes smaller; later bytes are residual.
+If other was corrupted by ptrAt (contains an embedded '\0'): the appended part is truncated at the first '\0' and len becomes smaller; later bytes are residual.
 Only other's [0, other->len) is copied; its residual is not.
 Returns str itself.
 ```
@@ -351,13 +354,13 @@ Returns NULL when a or b is NULL, on length overflow, or on allocation failure.
 The new instance contains a followed by b; a and b are unchanged.
 New cap = a->len + b->len + 1; new len = a->len + b->len; a '\0' is written at the end.
 Only a's and b's [0, len) are copied; their residual is not; the result is a clean new string.
-It relies on a and b having accurate len; if either contains an embedded '\0' (corrupted by charAt), no truncation happens and len may exceed strlen.
+It relies on a and b having accurate len; if either contains an embedded '\0' (corrupted by ptrAt), no truncation happens and len may exceed strlen.
 The returned instance must be released with jccstr_delete.
 ```
 
 ### File I/O
 
-> jc_czyString jccstr_read(FILE* file, bool drain)
+> jc_czyString jccstr_readLine(FILE* file, bool skipRest)
 ```text
 Reads one line from file and returns a new instance; the trailing '\n' or '\r' is never part of the content.
 - file == NULL: returns NULL.
@@ -366,7 +369,7 @@ Reads one line from file and returns a new instance; the trailing '\n' or '\r' i
 - An empty line (a line ending encountered immediately) returns an instance with len == 0, not NULL.
 - Hitting EOF before reading any byte returns NULL (EOF indicator); a read error (ferror) also returns NULL.
 - The buffer starts at cap = 200 and doubles; on allocation failure or capacity overflow it returns what has been read so far:
-  with drain == true the rest of the line is consumed up to the line ending or EOF; with drain == false the rest stays in the file.
+  with skipRest == true the rest of the line is consumed up to the line ending or EOF; with skipRest == false the rest stays in the file.
 Release the result with jccstr_delete; buffer is '\0'-terminated and len excludes the line ending.
 ```
 
@@ -426,7 +429,7 @@ Compares the contents of two instances with strcmp semantics (both are '\0'-term
 - Only str is NULL: returns -1; only obj is NULL: returns 1.
 - Otherwise the result is normalized to -1 / 0 / 1.
 Only the content is compared; the residual beyond len is ignored; two empty strings are equal.
-If an embedded '\0' was written into the content via charAt, strcmp stops at that point.
+If an embedded '\0' was written into the content via ptrAt, strcmp stops at that point.
 ```
 
 > int jccstr_compareBytes(jc_czyString self, const char* content, size_t length)
@@ -443,14 +446,14 @@ if both sides have '\0' at the same position, the comparison continues into self
 
 ## Notes
 
-1. The pointer returned by `viewBuffer` becomes invalid after modification, growth or release; do not keep it and do not free it.
+1. The pointer returned by `view` becomes invalid after modification, growth or release; do not keep it and do not free it.
 2. `toCharArray` returns heap memory that must be freed; the current implementation copies cap bytes (including residual), the (cap + 1)-th byte has no guaranteed content, and callers should use only `[0, len]`.
-3. `charAt` performs no bounds check and returns a writable pointer; writing `'\0'` does not update `len`; writing into residual does not affect the string; out-of-bounds access is undefined behavior.
+3. `ptrAt` performs no bounds check and returns a writable pointer; writing `'\0'` does not update `len`; writing into residual does not affect the string; out-of-bounds access is undefined behavior.
 4. Every `content + length` interface requires at least `length` readable bytes in content. Even when an early `'\0'` exists, the implementation may still copy `length` bytes to preserve residual, so guaranteeing only `strlen + 1` bytes is not enough.
 5. Do not let `content` point into `str->buffer`: growth may realloc and leave the source pointer dangling. `insertBytes` forbids this explicitly; the other content interfaces should follow the same rule.
 6. `setContent` currently does not scan content for `'\0'`; it sets `len = length` directly, so content with an embedded `'\0'` breaks `len == strlen`.
 7. `append` currently does not check `other == NULL`; passing NULL crashes.
-8. `endAt(index > len)`, `removeAt(index > len)` and `insertAt(index > len)` use buffer semantics; the index must be less than `cap`, otherwise the behavior is undefined. `removeInRange(from > len)` requires `from <= to <= cap`.
+8. `endAt(index > len)`, `removeAt(index > len)` and `insertAt(index > len)` use buffer semantics; the index must be less than `cap`, otherwise the behavior is undefined. `removeRange(from > len)` requires `from <= to <= cap`.
 9. `reallocate(0)` depends on the realloc implementation and may free the buffer; do not use it.
 10. `shrinkToFit` discards the residual in `(len, cap)`; `clone` preserves it.
 11. All ranges are half-open `[from, to)` or `[from, from + length)`; `cap` includes the trailing `'\0'`.

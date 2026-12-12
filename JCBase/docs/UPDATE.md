@@ -156,3 +156,10 @@ wheels jc_czyString jccstr_concat(jc_czyString a, jc_czyString b);
 ## 版本26.20-β<br>
 ### 更新内容
 > 修正了文档内容及导致各平台CI不通过的小BUG
+
+## 版本26.21-β<br>
+### 更新内容
+> 统一 crazyString 的接口命名：`viewBuffer`→`view`、`charAt`→`ptrAt`、`viewAt`→`getAt`、`getLength`→`len`、`getCapacity`→`cap`、`removeInRange`→`removeRange`、`read`→`readLine`<br>将 `readLine` 的参数 `drain` 更名为 `skipRest`，`reserve` 的参数 `wholeCapacity` 更名为 `totalCapacity`
+> 新增 `jccstr_first`、`jccstr_last` 接口，分别返回首字节与末字节的可写指针
+> 修复 `jccstr_last` 未判断 NULL 导致崩溃的问题
+> 同步更新 crazyString 中英文文档中的接口名称与说明
